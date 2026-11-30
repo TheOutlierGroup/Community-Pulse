@@ -238,8 +238,23 @@ function formatPercentInt(value) {
 // Scenario A used to read "With 41% in High Risk and 0% overloaded manager
 // capacity, early compliance is unlikely…", listing a 0% figure as if it
 // were a problem. Only name the risks that are actually present.
-function doNothingScenarioText({ adoptionScore, sponsorshipScore, highRiskPercent, overloadedPercent }) {
-  const opening = `The change launches with Adoption at ${formatScore1(adoptionScore)}/40 and Sponsorship at ${formatScore1(sponsorshipScore)}/40.`;
+// Event mode reads the scores against the threshold instead of quoting
+// them out of 40 (plain: true).
+function plainScoreOpening(adoptionScore, sponsorshipScore, threshold) {
+  const below = (v) => v < threshold;
+  const a = below(adoptionScore);
+  const sp = below(sponsorshipScore);
+  if (a && sp) return 'The change launches with Adoption and Sponsorship both below the acceptable threshold.';
+  if (!a && !sp) return 'The change launches with Adoption and Sponsorship both above the acceptable threshold.';
+  return a
+    ? 'The change launches with Adoption below the acceptable threshold and Sponsorship above it.'
+    : 'The change launches with Sponsorship below the acceptable threshold and Adoption above it.';
+}
+
+export function doNothingScenarioText({ adoptionScore, sponsorshipScore, highRiskPercent, overloadedPercent, plain = false, threshold = 28 }) {
+  const opening = plain
+    ? plainScoreOpening(adoptionScore, sponsorshipScore, threshold)
+    : `The change launches with Adoption at ${formatScore1(adoptionScore)}/40 and Sponsorship at ${formatScore1(sponsorshipScore)}/40.`;
   const risks = [
     Number(highRiskPercent) > 0 ? `${formatPercentInt(highRiskPercent)} of respondents in High Risk` : null,
     Number(overloadedPercent) > 0 ? `${formatPercentInt(overloadedPercent)} of managers overloaded` : null,
@@ -296,6 +311,10 @@ function buildExecutiveSummaryContent({
         adoptionScore == null || sponsorshipScore == null
           ? 'The current pattern remains unresolved: readiness risks persist and rollout friction accumulates in the middle of the organisation.'
           : doNothingScenarioText({ adoptionScore, sponsorshipScore, highRiskPercent, overloadedPercent }),
+      textAPlain:
+        adoptionScore == null || sponsorshipScore == null
+          ? null
+          : doNothingScenarioText({ adoptionScore, sponsorshipScore, highRiskPercent, overloadedPercent, plain: true, threshold }),
       textB:
         'Momentum stalls in teams already under strain, and the absence of targeted reinforcement makes course-correction slower and more expensive.',
       outcome:

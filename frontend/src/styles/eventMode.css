@@ -2185,3 +2185,161 @@ body.event-themed .app-main .btn-ghost,
 body.event-themed .app-main .btn-secondary {
   border-color: var(--brand-outline, var(--border));
 }
+
+/* Event mode: one typeface for every figure and label. The standard
+   dashboard mixes a mono, a display and a serif face; for a live
+   demonstration all text uses the app font, with even-width digits. */
+.pulse-prototype-page.event-mode-dash {
+  --pulse-font-mono: var(--font-body);
+  --pulse-font-ui: var(--font-body);
+  --pulse-font-body: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Event mode: three scenario paths (Organisation view) ─────────────── */
+
+.event-scenarios {
+  display: grid;
+  gap: 1rem;
+}
+
+.event-scenarios__title {
+  margin: 0;
+  font-size: 1.35rem;
+  color: var(--brand-text, var(--text));
+}
+
+.event-scenarios__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.event-scenario {
+  --sc: var(--pulse-red, #e52235);
+  --sc-wash: #fdecee;
+  --sc-on: #ffffff;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--sc);
+  background: #ffffff;
+}
+
+.event-scenario--amber { --sc: var(--pulse-amber, #f5a623); --sc-wash: #fef5e3; --sc-on: #1c1917; }
+.event-scenario--green { --sc: var(--pulse-green, #1e855d); --sc-wash: #e6f4ee; --sc-on: #ffffff; }
+
+.event-scenario__band {
+  min-height: 6.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem 1.1rem;
+  background: var(--sc);
+  color: var(--sc-on);
+}
+
+.event-scenario__letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1c1917;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.event-scenario__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.event-scenario__tag {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.event-scenario__title {
+  margin: 0.15rem 0 0;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.event-scenario__icon {
+  flex: none;
+  opacity: 0.9;
+}
+
+.event-scenario__body {
+  flex: 1;
+  padding: 1rem 1.1rem 0.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.event-scenario__body p {
+  margin: 0 0 0.65rem;
+}
+
+.event-scenario__outcome {
+  margin: 0 1.1rem 1.1rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 10px;
+  background: var(--sc-wash);
+}
+
+.event-scenario__meter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.event-scenario__meter-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.event-scenario__meter-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.event-scenario__meter {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 0.45rem 0 0.7rem;
+}
+
+.event-scenario__meter span {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(28, 25, 23, 0.12);
+}
+
+.event-scenario__meter span.is-on {
+  background: var(--sc);
+}
+
+.event-scenario__projected {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 1100px) {
+  .event-scenarios__grid {
+    grid-template-columns: 1fr;
+  }
+}
