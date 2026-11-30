@@ -153,7 +153,7 @@ export function adminMfaEnforced() {
 // for its whole 7-day life, so "MFA is enforced" only ever meant "MFA was
 // done at some point this week" — a walked-away session kept full admin
 // privileges. Set MFA_REVERIFY_MINUTES to 0 to disable the window.
-const DEFAULT_MFA_REVERIFY_MINUTES = 30;
+const DEFAULT_MFA_REVERIFY_MINUTES = 60;
 
 export function mfaReverifyWindowMs() {
   const raw = String(process.env.MFA_REVERIFY_MINUTES ?? '').trim();

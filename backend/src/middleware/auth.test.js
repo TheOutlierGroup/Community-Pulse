@@ -211,15 +211,15 @@ test('MFA_REVERIFY_MINUTES=0 keeps a verification valid for the token lifetime',
   }
 });
 
-test('a blank or invalid MFA_REVERIFY_MINUTES falls back to the 30 minute default', () => {
+test('a blank or invalid MFA_REVERIFY_MINUTES falls back to the 60 minute default', () => {
   const previous = process.env.MFA_REVERIFY_MINUTES;
   try {
     delete process.env.MFA_REVERIFY_MINUTES;
-    assert.equal(mfaReverifyWindowMs(), 30 * 60 * 1000);
+    assert.equal(mfaReverifyWindowMs(), 60 * 60 * 1000);
     process.env.MFA_REVERIFY_MINUTES = 'soon';
-    assert.equal(mfaReverifyWindowMs(), 30 * 60 * 1000);
+    assert.equal(mfaReverifyWindowMs(), 60 * 60 * 1000);
     process.env.MFA_REVERIFY_MINUTES = '-5';
-    assert.equal(mfaReverifyWindowMs(), 30 * 60 * 1000);
+    assert.equal(mfaReverifyWindowMs(), 60 * 60 * 1000);
   } finally {
     if (previous === undefined) delete process.env.MFA_REVERIFY_MINUTES;
     else process.env.MFA_REVERIFY_MINUTES = previous;
