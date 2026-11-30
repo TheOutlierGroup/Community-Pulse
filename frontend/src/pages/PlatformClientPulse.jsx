@@ -1856,19 +1856,6 @@ export default function PlatformClientPulse() {
                   <p className="event-dash-tile__value">
                     {headlineQuadrant.name} <small>{launchStatusLabel}</small>
                   </p>
-                  {/* E6: the headline is the organisation's average-score
-                      classification, which can differ from the largest
-                      group of individuals. Say so, rather than printing
-                      that quadrant's share and inviting "why High Risk if
-                      Optimal is biggest?". */}
-                  {headlineQuadrant.fromOrgAverage ? (
-                    <p className="event-dash-tile__method">
-                      Based on average scores across everyone.
-                      {dominantQuadrant?.name && dominantQuadrant.name !== headlineQuadrant.name
-                        ? ` Largest group: ${dominantQuadrant.name} (${formatPercent(dominantQuadrant.percent)}).`
-                        : ''}
-                    </p>
-                  ) : null}
                   {headlineCopy ? (
                     <p className="event-dash-tile__text">
                       {isPostStage ? EVENT_QUADRANT_POST_SUBTITLES[headlineQuadrant.name] || headlineCopy.subtitle : headlineCopy.subtitle}
@@ -1881,8 +1868,9 @@ export default function PlatformClientPulse() {
                   ) : null}
                   {!managerCohortWithheld && overloadedPercent > 10 ? (
                     <p className="event-dash-alert" role="alert">
-                      <strong>Critical: {formatPercent(overloadedPercent)} of managers are overloaded.</strong> Do not
-                      launch without addressing manager load first.
+                      <strong>Critical: {formatPercent(overloadedPercent)} of managers are overloaded.</strong>
+                      <br />
+                      Do not launch without addressing manager load first.
                     </p>
                   ) : null}
                 </>
@@ -1943,15 +1931,6 @@ export default function PlatformClientPulse() {
                 Hidden to protect confidentiality: fewer than {minSampleSize} responses.
               </p>
             )}
-            <details className="event-survey__why" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-              <summary>What these scores measure</summary>
-              <p className="pulse-sa-card__explainer" style={{ margin: '0 0.8rem 0.6rem' }}>
-                Each score adds up eight statements rated 1 to 5, on a 40-point scale. The {threshold}-point line is an
-                average of 3.5: people leaning positive rather than sitting on the fence. Adoption readiness covers
-                capability, track record, change load and manager support. Sponsorship credibility covers how visibly
-                and honestly senior leaders back the change.
-              </p>
-            </details>
             {micDropScenarios.length > 0 ? (
               <details className="event-survey__why" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
                 <summary>See scenarios ({micDropScenarios.length})</summary>
