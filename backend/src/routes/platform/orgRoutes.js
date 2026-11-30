@@ -2474,10 +2474,14 @@ export function registerPlatformOrgRoutes(router) {
     if (patch.brandUseForDownstream != null) {
       patch.brandUseForDownstream = Boolean(patch.brandUseForDownstream);
     }
-    if (patch.licenseTier && !LicenseConfig.LICENSE_TIERS.includes(patch.licenseTier)) {
-      return res.status(400).json({
-        error: `licenseTier must be one of: ${LicenseConfig.LICENSE_TIERS.join(', ')}`,
-      });
+    const existingConfigRow = await LicenseConfig.getForOrganization(org.id);
+    const tierDecision = LicenseConfig.resolveLicenceTierForSave({
+      orgKind: org.kind,
+      hasExistingRow: Boolean(existingConfigRow),
+      requestedTier: patch.licenseTier,
+    });
+    if (tierDecision.error) {
+      return res.status(400).json({ error: tierDecision.error });
     }
     if (patch.status && !LicenseConfig.LICENSE_STATUSES.includes(patch.status)) {
       return res.status(400).json({
@@ -2516,8 +2520,11 @@ export function registerPlatformOrgRoutes(router) {
     } else if (patch.respondentCapPerAssessment === '') {
       patch.respondentCapPerAssessment = null;
     }
-    // Ensure a row exists; createDefaultForLicensee is a no-op if it does.
-    await LicenseConfig.createDefaultForLicensee(org.id);
+    // Ensure a row exists, created at the explicitly chosen tier (never a
+    // silent Practitioner default for a client org).
+    if (tierDecision.createTier) {
+      await LicenseConfig.createDefaultForLicensee(org.id, { tier: tierDecision.createTier });
+    }
     const beforeConfigRow = await LicenseConfig.getForOrganization(org.id);
     const updated = await LicenseConfig.updateForOrganization(org.id, patch);
     const fieldChanges = diffFields(
@@ -2707,7 +2714,18 @@ export function registerPlatformOrgRoutes(router) {
             metadata: { fieldName, fieldChanges, revertOfId: historyRow.id },
           });
         } else if (historyRow.entity_type === 'licence_config') {
-          await LicenseConfig.createDefaultForLicensee(org.id);
+          if (
+            org.kind === 'client'
+            && fieldName === 'licenseTier'
+            && !LicenseConfig.tierAllowedForOrgKind(org.kind, oldValue)
+          ) {
+            return res.status(400).json({
+              error: 'This revert would put a client organisation on a Practitioner licence. Choose an Enterprise size instead.',
+            });
+          }
+          await LicenseConfig.createDefaultForLicensee(org.id, {
+            tier: LicenseConfig.defaultTierForOrgKind(org.kind),
+          });
           const beforeConfigRow = await LicenseConfig.getForOrganization(org.id);
           const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: oldValue });
           updatedEntityId = org.id;
