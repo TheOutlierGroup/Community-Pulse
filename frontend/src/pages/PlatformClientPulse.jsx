@@ -2548,13 +2548,15 @@ export default function PlatformClientPulse() {
             <p className="muted">No dimension data available yet.</p>
           ) : eventActive ? (
             <div className="table-wrap">
-              <table className="event-theme-table">
+              <table className="ets-table event-theme-table">
                 <thead>
                   <tr>
-                    <th>Theme</th>
-                    <th>Staff</th>
-                    <th>Managers</th>
-                    <th title="Manager score minus staff score">Gap</th>
+                    <th />
+                    <th>Staff theme</th>
+                    <th className="is-num">Staff</th>
+                    <th>What managers were asked about</th>
+                    <th className="is-num">Managers</th>
+                    <th className="is-num" title="Managers' score minus staff score">Gap</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2562,29 +2564,51 @@ export default function PlatformClientPulse() {
                     const gap = Number.isFinite(row.employee.avg) && Number.isFinite(row.manager.avg)
                       ? row.manager.avg - row.employee.avg
                       : null;
+                    const gapTone = !row.comparable || gap == null
+                      ? 'none'
+                      : row.perceptionGapFlagged
+                        ? 'bad'
+                        : Math.abs(gap) >= 0.5
+                          ? 'warn'
+                          : 'neutral';
                     return (
                       <tr key={row.id}>
-                        <td>
-                          <span className="event-theme-table__id">{row.id}</span> {row.employeeLabel}
-                          {row.managerLabel && row.managerLabel !== row.employeeLabel ? (
-                            <span className="event-theme-table__alt"> · managers: {row.managerLabel}</span>
-                          ) : null}
+                        <td className="event-theme-table__id">{row.id}</td>
+                        <td>{row.employeeLabel}</td>
+                        <td className="is-num">
+                          <span className={`pulse-clean-dimensions__heat pulse-clean-dimensions__heat--${heatTone(row.employee.avg)}`}>
+                            {Number.isFinite(row.employee.avg) ? row.employee.avg.toFixed(1) : '--'}
+                          </span>
                         </td>
-                        {[row.employee.avg, row.manager.avg].map((value, i) => (
-                          <td key={i}>
-                            <span className={`pulse-clean-dimensions__heat pulse-clean-dimensions__heat--${heatTone(value)}`}>
-                              {Number.isFinite(value) ? value.toFixed(1) : '--'}
-                            </span>
-                          </td>
-                        ))}
-                        <td className={row.comparable && row.perceptionGapFlagged ? 'event-theme-table__gap--flagged' : ''}>
-                          {row.comparable ? formatSignedGap(gap) : 'n/a'}
+                        <td className="event-theme-table__mgr">{row.managerLabel}</td>
+                        <td className="is-num">
+                          <span className={`pulse-clean-dimensions__heat pulse-clean-dimensions__heat--${heatTone(row.manager.avg)}`}>
+                            {Number.isFinite(row.manager.avg) ? row.manager.avg.toFixed(1) : '--'}
+                          </span>
+                        </td>
+                        <td className="is-num">
+                          {row.comparable ? (
+                            gap == null ? (
+                              <span className="muted">--</span>
+                            ) : (
+                              <span className={`evb evb--${gapTone}`} title={row.perceptionGapFlagged ? 'Large gap' : undefined}>
+                                {formatSignedGap(gap)}
+                              </span>
+                            )
+                          ) : (
+                            <span className="event-theme-table__nocompare">Different questions</span>
+                          )}
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+              <p className="ets-note" style={{ marginTop: '0.5rem' }}>
+                Each theme asks staff and managers about the same area from their own side. Gap is the managers&apos; score
+                minus staff&apos;s: a positive gap means managers see it more positively than their staff. Red marks a gap of
+                1.5 or more. Themes 1C and 2C ask different questions, so they are not compared.
+              </p>
             </div>
           ) : (
             <div className="pulse-clean-dimensions__columns">
@@ -2641,110 +2665,194 @@ export default function PlatformClientPulse() {
       {showTeamLevelSection ? (
         <section className="pulse-clean-groups card">
         <div className="pulse-clean-groups__head">
-          <h3 style={{ margin: 0 }}>{eventActive ? EVENT_HEADINGS.teams : 'Team-Level Breakdown'}</h3>
-          <p className="pulse-clean-groups__meta">
-            {groupLevelLabels.length > 0 ? groupLevelLabels.join(' > ') : 'Group hierarchy'}
-          </p>
+          <h3 className={eventActive ? 'pulse-clean-dimensions__title' : undefined} style={{ margin: 0 }}>
+            {eventActive ? EVENT_HEADINGS.teams : 'Team-Level Breakdown'}
+          </h3>
+          {eventActive ? null : (
+            <p className="pulse-clean-groups__meta">
+              {groupLevelLabels.length > 0 ? groupLevelLabels.join(' > ') : 'Group hierarchy'}
+            </p>
+          )}
         </div>
-        <div className="table-wrap" style={{ marginTop: '0.6rem' }}>
-          <table className="pulse-clean-groups__table">
-            <thead>
-              <tr>
-                <th>Group</th>
-                <th>Responses</th>
-                <th>Adoption</th>
-                <th>Sponsorship</th>
-                <th>Manager Load</th>
-                <th>Quadrant</th>
-                <th>Trend</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shownGroupedRows.map((row) => (
-                <tr key={row.key}>
-                  <td className="pulse-clean-groups__name">
-                    <div className="pulse-clean-groups__name-content" style={{ paddingLeft: `${row.depth * 1.1}rem` }}>
-                      {row.hasChildren ? (
-                        <button
-                          type="button"
-                          className="pulse-clean-groups__toggle"
-                          onClick={() => toggleGroupRow(row.key)}
-                          aria-expanded={Boolean(expandedGroupKeys[row.key])}
-                          aria-label={`${expandedGroupKeys[row.key] ? 'Collapse' : 'Expand'} ${row.name}`}
-                        >
-                          <span
-                            className={`pulse-clean-groups__chevron${expandedGroupKeys[row.key] ? ' is-open' : ''}`}
-                            aria-hidden="true"
-                          >
-                            {'>'}
-                          </span>
-                          <span>{row.name}</span>
-                        </button>
-                      ) : (
-                        <span className="pulse-clean-groups__leaf">{`${row.depth > 0 ? '- ' : ''}${row.name}`}</span>
-                      )}
-                    </div>
-                  </td>
-                  <td>{row.responses || 0}</td>
-                  <td>
-                    <span className={`pulse-clean-groups__chip pulse-clean-groups__chip--${scoreTone(row.adoption, threshold)}`}>
-                      {formatScore(row.adoption)}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`pulse-clean-groups__chip pulse-clean-groups__chip--${scoreTone(row.sponsorship, threshold)}`}>
-                      {formatScore(row.sponsorship)}
-                    </span>
-                  </td>
-                  <td>
-                    {(() => {
-                      const bandKey = ['Sustainable', 'Stretched', 'At Capacity', 'Overloaded'].includes(row.loadBand)
-                        ? loadBandClassName(row.loadBand)
-                        : 'unknown';
-                      return (
-                        <span className={`pulse-clean-groups__band pulse-clean-groups__band--${bandKey}`}>
-                          {row.loadBand || '--'}
-                        </span>
-                      );
-                    })()}
-                  </td>
-                  <td>
-                    {(() => {
-                      const isKnownQuadrant = ['Optimal', 'Motivated but Lost', 'Capable but Wary', 'High Risk'].includes(row.quadrant);
-                      const tone = isKnownQuadrant ? quadrantTone(row.quadrant) : 'unknown';
-                      return (
-                        <span className={`pulse-clean-groups__quadrant pulse-clean-groups__quadrant--${tone}`}>
-                          {row.quadrant || '--'}
-                        </span>
-                      );
-                    })()}
-                  </td>
-                  <td>
-                    <div className="pulse-clean-groups__spark">
-                      {(row.trend || []).map((value, idx) => {
-                        const tone = scoreTone(value, threshold);
-                        return (
-                          <span
-                            key={`${row.key}-spark-${idx}`}
-                            className={`pulse-clean-groups__spark-bar pulse-clean-groups__spark-bar--${tone}`}
-                            style={{ height: `${Math.max(3, Math.min(18, ((value || 0) / 40) * 18))}px` }}
-                          />
-                        );
-                      })}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {groupedTeamRows.length === 0 ? (
+        {eventActive ? (
+          <div className="table-wrap" style={{ marginTop: '0.4rem' }}>
+            <table className="ets-table event-team-table">
+              <thead>
                 <tr>
-                  <td colSpan={7} className="muted">
-                    No grouped team data available yet.
-                  </td>
+                  <th>{groupLevelLabels.length > 0 ? groupLevelLabels.join(' › ') : 'Group'}</th>
+                  <th className="is-num">Responses</th>
+                  <th className="is-num">Adoption</th>
+                  <th className="is-num">Sponsorship</th>
+                  <th>Manager load</th>
+                  <th>Quadrant</th>
                 </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {shownGroupedRows.map((row) => {
+                  const withheld = !Number.isFinite(row.adoption) && !Number.isFinite(row.sponsorship);
+                  const band = ['Sustainable', 'Stretched', 'At Capacity', 'Overloaded'].includes(row.loadBand) ? row.loadBand : null;
+                  const bandTone = { Sustainable: 'good', Stretched: 'warn', 'At Capacity': 'serious', Overloaded: 'bad' }[band];
+                  const qTone = { Optimal: 'good', 'Capable but Wary': 'warn', 'Motivated but Lost': 'serious', 'High Risk': 'bad' }[row.quadrant];
+                  return (
+                    <tr key={row.key}>
+                      <td>
+                        <div className="event-team-table__name" style={{ paddingLeft: `${row.depth * 1.1}rem` }}>
+                          {row.hasChildren ? (
+                            <button
+                              type="button"
+                              className="pulse-clean-groups__toggle"
+                              onClick={() => toggleGroupRow(row.key)}
+                              aria-expanded={Boolean(expandedGroupKeys[row.key])}
+                              aria-label={`${expandedGroupKeys[row.key] ? 'Collapse' : 'Expand'} ${row.name}`}
+                            >
+                              <span className={`pulse-clean-groups__chevron${expandedGroupKeys[row.key] ? ' is-open' : ''}`} aria-hidden="true">
+                                {'>'}
+                              </span>
+                              <span>{row.name}</span>
+                            </button>
+                          ) : (
+                            <span>{row.name}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="is-num">{row.responses || 0}</td>
+                      {withheld ? (
+                        <td colSpan={4} className="event-team-table__withheld">
+                          Withheld: fewer than {minSampleSize} staff responses
+                        </td>
+                      ) : (
+                        <>
+                          {[row.adoption, row.sponsorship].map((value, i) => (
+                            <td key={i} className="is-num">
+                              {Number.isFinite(value) ? (
+                                <span className={`evb evb--${value >= threshold ? 'good' : 'bad'}`}>{formatScore(value)}</span>
+                              ) : (
+                                <span className="muted">--</span>
+                              )}
+                            </td>
+                          ))}
+                          <td>
+                            {band ? (
+                              <span className={`evb evb--${bandTone}`}>
+                                <i className="evb__dot" aria-hidden="true" />
+                                {band}
+                              </span>
+                            ) : (
+                              <span className="event-team-table__muted">Withheld</span>
+                            )}
+                          </td>
+                          <td>
+                            {qTone ? <span className={`evb evb--${qTone}`}>{row.quadrant}</span> : <span className="muted">--</span>}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+        <div className="table-wrap" style={{ marginTop: '0.6rem' }}>
+            <table className="pulse-clean-groups__table">
+              <thead>
+                <tr>
+                  <th>Group</th>
+                  <th>Responses</th>
+                  <th>Adoption</th>
+                  <th>Sponsorship</th>
+                  <th>Manager Load</th>
+                  <th>Quadrant</th>
+                  <th>Trend</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownGroupedRows.map((row) => (
+                  <tr key={row.key}>
+                    <td className="pulse-clean-groups__name">
+                      <div className="pulse-clean-groups__name-content" style={{ paddingLeft: `${row.depth * 1.1}rem` }}>
+                        {row.hasChildren ? (
+                          <button
+                            type="button"
+                            className="pulse-clean-groups__toggle"
+                            onClick={() => toggleGroupRow(row.key)}
+                            aria-expanded={Boolean(expandedGroupKeys[row.key])}
+                            aria-label={`${expandedGroupKeys[row.key] ? 'Collapse' : 'Expand'} ${row.name}`}
+                          >
+                            <span
+                              className={`pulse-clean-groups__chevron${expandedGroupKeys[row.key] ? ' is-open' : ''}`}
+                              aria-hidden="true"
+                            >
+                              {'>'}
+                            </span>
+                            <span>{row.name}</span>
+                          </button>
+                        ) : (
+                          <span className="pulse-clean-groups__leaf">{`${row.depth > 0 ? '- ' : ''}${row.name}`}</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>{row.responses || 0}</td>
+                    <td>
+                      <span className={`pulse-clean-groups__chip pulse-clean-groups__chip--${scoreTone(row.adoption, threshold)}`}>
+                        {formatScore(row.adoption)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`pulse-clean-groups__chip pulse-clean-groups__chip--${scoreTone(row.sponsorship, threshold)}`}>
+                        {formatScore(row.sponsorship)}
+                      </span>
+                    </td>
+                    <td>
+                      {(() => {
+                        const bandKey = ['Sustainable', 'Stretched', 'At Capacity', 'Overloaded'].includes(row.loadBand)
+                          ? loadBandClassName(row.loadBand)
+                          : 'unknown';
+                        return (
+                          <span className={`pulse-clean-groups__band pulse-clean-groups__band--${bandKey}`}>
+                            {row.loadBand || '--'}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td>
+                      {(() => {
+                        const isKnownQuadrant = ['Optimal', 'Motivated but Lost', 'Capable but Wary', 'High Risk'].includes(row.quadrant);
+                        const tone = isKnownQuadrant ? quadrantTone(row.quadrant) : 'unknown';
+                        return (
+                          <span className={`pulse-clean-groups__quadrant pulse-clean-groups__quadrant--${tone}`}>
+                            {row.quadrant || '--'}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td>
+                      <div className="pulse-clean-groups__spark">
+                        {(row.trend || []).map((value, idx) => {
+                          const tone = scoreTone(value, threshold);
+                          return (
+                            <span
+                              key={`${row.key}-spark-${idx}`}
+                              className={`pulse-clean-groups__spark-bar pulse-clean-groups__spark-bar--${tone}`}
+                              style={{ height: `${Math.max(3, Math.min(18, ((value || 0) / 40) * 18))}px` }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {groupedTeamRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="muted">
+                      No grouped team data available yet.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        )}
         {eventGroupedRows && eventGroupedRows.totalGroups > EVENT_LIST_LIMIT ? (
           <div className="event-dash-more">
             <button type="button" className="btn btn-ghost" onClick={() => setEventShowAllTeams((v) => !v)}>
@@ -2754,7 +2862,14 @@ export default function PlatformClientPulse() {
             </button>
           </div>
         ) : null}
-        {groupedTeamRows.length > 0 ? (
+        {groupedTeamRows.length > 0 && eventActive ? (
+          <p className="ets-note" style={{ marginTop: '0.5rem' }}>
+            Scores are green at or above {threshold} and red below. Results are withheld for groups with fewer than{' '}
+            {minSampleSize} staff responses, and manager load until at least {minSampleSize} managers have responded, to
+            keep answers confidential.
+          </p>
+        ) : null}
+        {groupedTeamRows.length > 0 && !eventActive ? (
           <p className="muted" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
             &ldquo;--&rdquo; means withheld to keep individual responses confidential: a group&apos;s
             scores need at least {minSampleSize} responses, and manager load needs at least{' '}

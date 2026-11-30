@@ -2049,3 +2049,84 @@ body.event-themed .sidebar-nav-link--active {
 
 .ets-score--above small { color: #1e6b37; }
 .ets-score--below small { color: #b42318; }
+
+/* ── People view (Event mode): theme comparison and Results by team ──── */
+
+.event-mode-dash .pulse-clean-dimensions__title,
+.event-mode-dash .pulse-clean-groups__head h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ets-table .is-num {
+  text-align: center;
+}
+
+.event-theme-table td {
+  vertical-align: middle;
+}
+
+.event-theme-table__id {
+  width: 2.5rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.event-theme-table__mgr {
+  color: var(--muted);
+}
+
+.event-theme-table__nocompare {
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.event-team-table__name {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.event-team-table__withheld,
+.event-team-table__muted {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.event-team-table__withheld {
+  text-align: center;
+}
+
+/* Badges: soft tint, dark text of the same hue, one size everywhere. */
+.evb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 3.4rem;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.evb__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.evb--good { background: #e3f3e8; color: #17663f; border-color: #b9e0c6; }
+.evb--warn { background: #fdf3dc; color: #8a5a00; border-color: #f2d58f; }
+.evb--serious { background: #fde9dd; color: #a4400f; border-color: #f5c3a5; }
+.evb--bad { background: #fde7e7; color: #b42318; border-color: #f5b8b5; }
+.evb--neutral { background: var(--surface2); color: var(--text); border-color: var(--border); }
+.evb--none { background: transparent; color: var(--muted); }
