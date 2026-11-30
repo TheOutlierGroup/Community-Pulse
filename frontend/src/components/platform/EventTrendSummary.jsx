@@ -101,11 +101,11 @@ function ManagerSupport({ checkpoints }) {
   );
   return (
     <section className="card ets-card">
-      <h3 className="ets-title">Manager support · whole organisation</h3>
+      <h3 className="ets-title">Manager support · Whole organisation</h3>
       <p className="ets-headline">{summary}</p>
       <div className="ets-msupport">
         <div className="ets-mblock">
-          <h4 className="ets-mblock__title">Sponsorship scores <span>out of 20 · line at {MANAGER_SUBSCORE_LINE}</span></h4>
+          <h4 className="ets-mblock__title">Sponsorship scores</h4>
           <table className="ets-mtable">
             <thead>{head}</thead>
             <tbody>
@@ -123,9 +123,11 @@ function ManagerSupport({ checkpoints }) {
                     const above = v >= MANAGER_SUBSCORE_LINE;
                     return (
                       <td key={c.key}>
-                        <span className={`ets-score ets-score--${above ? 'above' : 'below'}`}>
+                        <span
+                          className={`evb evb--${above ? 'good' : 'bad'}`}
+                          title={`${above ? 'At or above' : 'Below'} the ${MANAGER_SUBSCORE_LINE}-point line (out of 20)`}
+                        >
                           {v.toFixed(1)}
-                          <small>{above ? 'above' : 'below'}</small>
                         </span>
                       </td>
                     );
@@ -187,10 +189,6 @@ function ManagerSupport({ checkpoints }) {
           </table>
         </div>
       </div>
-      <p className="ets-note">
-        Bold red marks more than 10% of managers overloaded (the &ldquo;do not launch&rdquo; signal). Manager results stay
-        organisation-wide: split by group, so few managers would be in each that their answers could be identified.
-      </p>
     </section>
   );
 }
@@ -409,10 +407,6 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
       {/* Sections 1 + 2 */}
       <section className="card ets-card">
         <h3 className="ets-title">Readiness and leadership backing · {scopeLabel}</h3>
-        <p className="ets-sub">
-          Each path runs from the first checkpoint (faint) to the latest (solid). The shaded corner is Optimal: both scores at
-          or above {threshold}.
-        </p>
         <div className="ets-split">
           <QuadrantMap checkpoints={checkpoints} paths={paths} focusKey={activeFocus} setFocusKey={setFocusKey} threshold={threshold} />
           <div className="table-wrap">
@@ -555,7 +549,6 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
             </table>
           )}
         </div>
-        <p className="ets-note">Average of each theme&apos;s two statements, 1 to 5, staff responses. Darker green is stronger.</p>
       </section>
 
       <div className="ets-pair">
@@ -564,7 +557,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
 
         {/* Section 6 */}
         <section className="card ets-card">
-          <h3 className="ets-title">Manager themes · whole organisation</h3>
+          <h3 className="ets-title">Manager themes · Whole organisation</h3>
           <div className="table-wrap">
             <table className="ets-matrix">
               <thead>
@@ -592,9 +585,6 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
               </tbody>
             </table>
           </div>
-          <p className="ets-note">
-            Change saturation (MQ5, MQ6) and manager wellbeing (MQ15, MQ16), 1 to 5. Both feed Manager Load.
-          </p>
         </section>
       </div>
 
@@ -602,14 +592,11 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
         stages={progressStages}
         threshold={threshold}
         minSampleSize={minSampleSize}
+        compact
         title={progressLevel >= 0 ? `${levels[progressLevel]} progress across checkpoints` : undefined}
         unit={progressLevel >= 0 ? String(levels[progressLevel]).toLowerCase() : 'team'}
         focusKey={level >= 0 && groupKey ? groupKey : null}
       />
-      <p className="ets-note ets-note--foot">
-        Groups with fewer than {minSampleSize} staff responses at a checkpoint are withheld (&ldquo;--&rdquo;) to keep answers
-        confidential.
-      </p>
     </div>
   );
 }

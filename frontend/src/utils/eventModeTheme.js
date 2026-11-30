@@ -141,6 +141,10 @@ export function brandStyleVars(theme) {
     '--brand-on-secondary': readableTextColor(theme.secondaryColor || primary),
     '--brand-surface': surfaceTint(theme.secondaryColor || primary),
     '--brand-outline': outlineColor(primary),
+    // Faint washes for page and header backgrounds.
+    '--brand-page': mix(primary, '#ffffff', 0.04),
+    '--brand-primary-wash': mix(primary, '#ffffff', 0.08),
+    '--brand-secondary-wash': mix(theme.secondaryColor || primary, '#ffffff', 0.16),
   };
 }
 
