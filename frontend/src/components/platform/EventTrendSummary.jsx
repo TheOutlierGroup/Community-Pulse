@@ -1,0 +1,543 @@
+import { useMemo, useState } from 'react';
+import TeamProgressChart from './TeamProgressChart.jsx';
+
+/**
+ * Event mode Trend Analysis: a summary of the nine standard sections.
+ *   1 + 2  Readiness and leadership backing: quadrant map of each group's
+ *          journey across checkpoints, with a scores table.
+ *   3+4+7  Manager support: received / capacity sub-scores, Manager Load
+ *          bands and support-chain states per checkpoint, in one matrix.
+ *   5      Staff themes matrix (eight dimensions).
+ *   6      Manager themes matrix (Change Saturation, Manager Wellbeing).
+ *   8, 9   Left out (perception gap, divergence flags).
+ * A business-level filter compares groups (for example Divisions or Teams)
+ * using the server's per-group breakdown, which withholds any group below
+ * the minimum number of staff responses.
+ */
+
+const STAFF_DIMENSIONS = [
+  ['1A', 'Competence & capability'],
+  ['1B', 'Change track record'],
+  ['1C', 'Change load'],
+  ['1D', 'Manager as enabler'],
+  ['2A', 'Visible sponsorship'],
+  ['2B', 'Walk the talk'],
+  ['2C', 'Honest communication'],
+  ['2D', 'Psychological safety'],
+];
+const MANAGER_DIMENSIONS = [
+  ['1C', 'Change saturation'],
+  ['2D', 'Manager wellbeing'],
+];
+const LOAD_BANDS = [
+  ['Sustainable', 'var(--pulse-green)'],
+  ['Stretched', 'var(--pulse-amber)'],
+  ['At Capacity', 'var(--pulse-orange)'],
+  ['Overloaded', 'var(--pulse-red)'],
+];
+const CHAIN_STATES = [
+  ['Chain Functioning', 'Functioning', 'var(--pulse-green)'],
+  ['Breaking at Manager Level', 'Breaking at managers', 'var(--pulse-amber)'],
+  ['Managers Resilient, Under-Supported', 'Under-supported', 'var(--pulse-orange)'],
+  ['Sponsorship Failed at Both Levels', 'Failed at both levels', 'var(--pulse-red)'],
+];
+const Q_MIN = 8;
+const Q_MAX = 40;
+
+function fmt(value) {
+  return Number.isFinite(value) ? value.toFixed(1) : '--';
+}
+
+function heatTone(value) {
+  if (!Number.isFinite(value)) return 'none';
+  if (value >= 4.0) return 'h5';
+  if (value >= 3.5) return 'h4';
+  if (value >= 3.0) return 'h3';
+  if (value >= 2.5) return 'h2';
+  return 'h1';
+}
+
+function Change({ from, to }) {
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return <span className="ets-change">--</span>;
+  const d = Math.round((to - from) * 10) / 10;
+  const dir = d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'flat';
+  return (
+    <span className={`ets-change ets-change--${dir}`}>
+      {dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'} {d > 0 ? '+' : ''}
+      {d.toFixed(1)}
+    </span>
+  );
+}
+
+function StackedBar({ parts }) {
+  const total = parts.reduce((s, p) => s + (p.value || 0), 0);
+  if (!total) return <span className="muted">withheld</span>;
+  return (
+    <div className="ets-stack" title={parts.map((p) => `${p.label} ${Math.round(p.value)}%`).join(' · ')}>
+      {parts
+        .filter((p) => p.value > 0)
+        .map((p) => (
+          <span key={p.label} style={{ flex: p.value, background: p.color }}>
+            {p.value >= 12 ? `${Math.round(p.value)}%` : ''}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold }) {
+  const W = 460;
+  const H = 400;
+  const M = { top: 14, right: 18, bottom: 40, left: 44 };
+  const iw = W - M.left - M.right;
+  const ih = H - M.top - M.bottom;
+  const sx = (v) => M.left + ((Math.min(Q_MAX, Math.max(Q_MIN, v)) - Q_MIN) / (Q_MAX - Q_MIN)) * iw;
+  const sy = (v) => M.top + ((Q_MAX - Math.min(Q_MAX, Math.max(Q_MIN, v))) / (Q_MAX - Q_MIN)) * ih;
+  const ticks = [8, 16, 24, 32, 40];
+  const ordered = [...paths].sort((a, b) => (a.key === focusKey ? 1 : 0) - (b.key === focusKey ? 1 : 0));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="ets-quad" role="img" aria-label="Adoption against sponsorship, each group's journey across checkpoints">
+      <rect className="ets-quad__zone" x={sx(threshold)} y={M.top} width={sx(Q_MAX) - sx(threshold)} height={sy(threshold) - M.top} />
+      {ticks.map((t) => (
+        <g key={t}>
+          <line className="ets-quad__grid" x1={sx(t)} x2={sx(t)} y1={M.top} y2={M.top + ih} />
+          <line className="ets-quad__grid" x1={M.left} x2={M.left + iw} y1={sy(t)} y2={sy(t)} />
+          <text className="ets-quad__tick" x={sx(t)} y={M.top + ih + 16} textAnchor="middle">{t}</text>
+          <text className="ets-quad__tick" x={M.left - 8} y={sy(t)} dy="0.32em" textAnchor="end">{t}</text>
+        </g>
+      ))}
+      <line className="ets-quad__threshold" x1={sx(threshold)} x2={sx(threshold)} y1={M.top} y2={M.top + ih} />
+      <line className="ets-quad__threshold" x1={M.left} x2={M.left + iw} y1={sy(threshold)} y2={sy(threshold)} />
+      <text className="ets-quad__corner" x={M.left + 8} y={M.top + 16}>Capable but Wary</text>
+      <text className="ets-quad__corner" x={M.left + iw - 8} y={M.top + 16} textAnchor="end">Optimal</text>
+      <text className="ets-quad__corner" x={M.left + 8} y={M.top + ih - 8}>High Risk</text>
+      <text className="ets-quad__corner" x={M.left + iw - 8} y={M.top + ih - 8} textAnchor="end">Motivated but Lost</text>
+      <text className="ets-quad__axis" x={M.left + iw / 2} y={H - 6} textAnchor="middle">Adoption readiness</text>
+      <text className="ets-quad__axis" transform={`translate(12 ${M.top + ih / 2}) rotate(-90)`} textAnchor="middle">Sponsorship credibility</text>
+
+      {ordered.map((path) => {
+        const dim = focusKey && focusKey !== path.key;
+        const active = focusKey === path.key || paths.length === 1;
+        // Few groups: name every path; many: name the one in focus.
+        const labelled = active || (!focusKey && paths.length <= 6);
+        const pts = path.points;
+        const last = pts[pts.length - 1];
+        return (
+          <g
+            key={path.key}
+            className={`ets-quad__path${dim ? ' is-dim' : ''}${active ? ' is-active' : ''}`}
+            onMouseEnter={() => setFocusKey(path.key)}
+            onMouseLeave={() => setFocusKey(null)}
+          >
+            {pts.length > 1 ? (
+              <polyline
+                className="ets-quad__line"
+                points={pts.map((p) => `${sx(p.adoption)},${sy(p.sponsorship)}`).join(' ')}
+              />
+            ) : null}
+            {pts.map((p, i) => (
+              <circle
+                key={p.stageKey}
+                className={`ets-quad__dot${i === pts.length - 1 ? ' is-latest' : ''}`}
+                cx={sx(p.adoption)}
+                cy={sy(p.sponsorship)}
+                r={i === pts.length - 1 ? 6 : 4}
+                style={{ opacity: 0.45 + (0.55 * (p.order + 1)) / checkpoints.length }}
+              >
+                <title>{`${path.label} · ${p.stageLabel}: adoption ${fmt(p.adoption)}, sponsorship ${fmt(p.sponsorship)}`}</title>
+              </circle>
+            ))}
+            {labelled && last ? (
+              <text className="ets-quad__label" x={sx(last.adoption) + 9} y={sy(last.sponsorship)} dy="0.32em">
+                {path.label}
+              </text>
+            ) : null}
+            {pts.map((p) => (
+              <circle key={`hit-${p.stageKey}`} className="ets-quad__hit" cx={sx(p.adoption)} cy={sy(p.sponsorship)} r="12" />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export default function EventTrendSummary({ stages, levelLabels = [], threshold = 28, minSampleSize = 5 }) {
+  const checkpoints = useMemo(
+    () =>
+      (stages || [])
+        .filter((s) => s?.available)
+        .map((s, order) => ({ ...s, order, shortLabel: String(s.label || '').replace(/-Change/i, '') })),
+    [stages]
+  );
+  const levels = useMemo(() => {
+    const fromData = checkpoints.find((c) => Array.isArray(c.groupLevels) && c.groupLevels.length)?.groupLevels;
+    if (fromData) return fromData.map((l) => l.label);
+    return levelLabels;
+  }, [checkpoints, levelLabels]);
+
+  const [level, setLevel] = useState(-1); // -1 = whole organisation
+  const [groupKey, setGroupKey] = useState(''); // '' = all groups at the level
+  const [focusKey, setFocusKey] = useState(null);
+  const [matrixStage, setMatrixStage] = useState(null);
+
+  const groupsAtLevel = useMemo(() => {
+    if (level < 0) return [];
+    const map = new Map();
+    for (const c of checkpoints) {
+      for (const g of c.groupLevels?.[level]?.groups || []) {
+        if (!map.has(g.key)) map.set(g.key, { key: g.key, label: g.name, byStage: {} });
+        map.get(g.key).byStage[c.key] = g;
+      }
+    }
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [checkpoints, level]);
+
+  const scopeLabel =
+    level < 0
+      ? 'Whole organisation'
+      : groupKey
+        ? groupsAtLevel.find((g) => g.key === groupKey)?.label || 'Group'
+        : `All ${levels[level] ? levels[level].toLowerCase() : 'group'}s`;
+
+  // Journeys for the quadrant map.
+  const paths = useMemo(() => {
+    const toPoints = (getter) =>
+      checkpoints
+        .map((c) => ({ ...getter(c), stageKey: c.key, stageLabel: c.shortLabel, order: c.order }))
+        .filter((p) => Number.isFinite(p.adoption) && Number.isFinite(p.sponsorship));
+    if (level < 0) {
+      return [{ key: 'org', label: 'Organisation', points: toPoints((c) => ({ adoption: c.adoptionScore, sponsorship: c.sponsorshipScore })) }];
+    }
+    return groupsAtLevel
+      .map((g) => ({
+        key: g.key,
+        label: g.label,
+        points: toPoints((c) => ({ adoption: g.byStage[c.key]?.adoption, sponsorship: g.byStage[c.key]?.sponsorship })),
+      }))
+      .filter((p) => p.points.length > 0);
+  }, [checkpoints, groupsAtLevel, level]);
+
+  const activeFocus = focusKey || (level >= 0 && groupKey ? groupKey : null);
+  const selectedGroup = level >= 0 && groupKey ? groupsAtLevel.find((g) => g.key === groupKey) : null;
+  const latestStage = checkpoints[checkpoints.length - 1];
+  const matrixStageKey = matrixStage && checkpoints.some((c) => c.key === matrixStage) ? matrixStage : latestStage?.key;
+
+  // Team progress follows the chosen level (whole organisation: its lowest level, teams).
+  const progressLevel = level >= 0 ? level : Math.max(levels.length - 1, -1);
+  const progressStages = useMemo(
+    () =>
+      checkpoints.map((c) => ({
+        ...c,
+        teams:
+          progressLevel >= 0
+            ? (c.groupLevels?.[progressLevel]?.groups || [])
+                .filter((g) => g.sampleSizeMet)
+                .map((g) => ({ key: g.key, label: g.name, adoption: g.adoption, sponsorship: g.sponsorship }))
+            : c.teams || [],
+      })),
+    [checkpoints, progressLevel]
+  );
+
+  if (checkpoints.length === 0) return null;
+
+  const staffDimFor = (c) => (selectedGroup ? selectedGroup.byStage[c.key]?.dimensions || {} : c.dimensions?.employee || {});
+  const scoreFor = (c) =>
+    selectedGroup
+      ? { a: selectedGroup.byStage[c.key]?.adoption, s: selectedGroup.byStage[c.key]?.sponsorship, q: selectedGroup.byStage[c.key]?.quadrant }
+      : { a: c.adoptionScore, s: c.sponsorshipScore, q: c.quadrant };
+  const comparingGroups = level >= 0 && !groupKey;
+
+  return (
+    <div className="ets">
+      <section className="card ets-filter" aria-label="Business level">
+        <div className="ets-filter__row">
+          <span className="ets-filter__label">Compare</span>
+          <div className="ets-seg" role="tablist">
+            {[{ id: -1, label: 'Whole organisation' }, ...levels.map((l, i) => ({ id: i, label: l }))].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={level === opt.id}
+                className={`ets-seg__btn${level === opt.id ? ' is-on' : ''}`}
+                onClick={() => {
+                  setLevel(opt.id);
+                  setGroupKey('');
+                  setFocusKey(null);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {level >= 0 ? (
+            <label className="ets-filter__select">
+              <span>Show</span>
+              <select value={groupKey} onChange={(e) => setGroupKey(e.target.value)}>
+                <option value="">All {levels[level].toLowerCase()}s side by side</option>
+                {groupsAtLevel.map((g) => (
+                  <option key={g.key} value={g.key}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+        {!levels.length ? (
+          <p className="ets-note">No business levels are set up for this client, so results are for the whole organisation.</p>
+        ) : null}
+      </section>
+
+      {/* Sections 1 + 2 */}
+      <section className="card ets-card">
+        <h3 className="ets-title">Readiness and leadership backing · {scopeLabel}</h3>
+        <p className="ets-sub">
+          Each path runs from the first checkpoint (faint) to the latest (solid). The shaded corner is Optimal: both scores at
+          or above {threshold}.
+        </p>
+        <div className="ets-split">
+          <QuadrantMap checkpoints={checkpoints} paths={paths} focusKey={activeFocus} setFocusKey={setFocusKey} threshold={threshold} />
+          <div className="table-wrap">
+            {comparingGroups ? (
+              <table className="ets-table">
+                <thead>
+                  <tr>
+                    <th>{levels[level]}</th>
+                    <th>Adoption</th>
+                    <th>Sponsorship</th>
+                    <th>Quadrant</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupsAtLevel.map((g) => {
+                    const latest = g.byStage[latestStage.key];
+                    const first = checkpoints.map((c) => g.byStage[c.key]).find((x) => x?.adoption != null);
+                    return (
+                      <tr
+                        key={g.key}
+                        className={activeFocus === g.key ? 'is-focus' : ''}
+                        onMouseEnter={() => setFocusKey(g.key)}
+                        onMouseLeave={() => setFocusKey(null)}
+                      >
+                        <td>{g.label}</td>
+                        <td>{fmt(latest?.adoption)}</td>
+                        <td>{fmt(latest?.sponsorship)}</td>
+                        <td>{latest?.quadrant || (latest ? 'withheld' : '--')}</td>
+                        <td><Change from={first?.adoption} to={latest?.adoption} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <table className="ets-table">
+                <thead>
+                  <tr>
+                    <th>Checkpoint</th>
+                    <th>Adoption</th>
+                    <th>Sponsorship</th>
+                    <th>Quadrant</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checkpoints.map((c) => {
+                    const sc = scoreFor(c);
+                    return (
+                      <tr key={c.key}>
+                        <td>{c.shortLabel}</td>
+                        <td>{fmt(sc.a)}</td>
+                        <td>{fmt(sc.s)}</td>
+                        <td>{sc.q && sc.q !== '--' ? sc.q : 'withheld'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {comparingGroups ? <p className="ets-note">Latest checkpoint ({latestStage.shortLabel}); change is adoption since the first reported checkpoint.</p> : null}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 5 */}
+      <section className="card ets-card">
+        <div className="ets-card__head">
+          <h3 className="ets-title">Staff themes · {scopeLabel}</h3>
+          {comparingGroups ? (
+            <div className="ets-seg" role="tablist" aria-label="Checkpoint">
+              {checkpoints.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={matrixStageKey === c.key}
+                  className={`ets-seg__btn${matrixStageKey === c.key ? ' is-on' : ''}`}
+                  onClick={() => setMatrixStage(c.key)}
+                >
+                  {c.shortLabel}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="table-wrap">
+          {comparingGroups ? (
+            <table className="ets-matrix">
+              <thead>
+                <tr>
+                  <th>{levels[level]}</th>
+                  {STAFF_DIMENSIONS.map(([id, name]) => (
+                    <th key={id} title={name}>
+                      {id}
+                      <span className="ets-matrix__dim">{name}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {groupsAtLevel.map((g) => {
+                  const dims = g.byStage[matrixStageKey]?.dimensions || {};
+                  return (
+                    <tr key={g.key}>
+                      <td>{g.label}</td>
+                      {STAFF_DIMENSIONS.map(([id]) => (
+                        <td key={id} className={`ets-heat ets-heat--${heatTone(dims[id])}`}>{fmt(dims[id])}</td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <table className="ets-matrix">
+              <thead>
+                <tr>
+                  <th>Theme</th>
+                  {checkpoints.map((c) => <th key={c.key}>{c.shortLabel}</th>)}
+                  <th>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {STAFF_DIMENSIONS.map(([id, name]) => {
+                  const values = checkpoints.map((c) => staffDimFor(c)[id]);
+                  const firstVal = values.find((v) => Number.isFinite(v));
+                  const lastVal = [...values].reverse().find((v) => Number.isFinite(v));
+                  return (
+                    <tr key={id}>
+                      <td><span className="ets-matrix__id">{id}</span> {name}</td>
+                      {values.map((v, i) => (
+                        <td key={checkpoints[i].key} className={`ets-heat ets-heat--${heatTone(v)}`}>{fmt(v)}</td>
+                      ))}
+                      <td><Change from={firstVal} to={lastVal} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <p className="ets-note">Average of each theme&apos;s two statements, 1 to 5, staff responses. Darker green is stronger.</p>
+      </section>
+
+      <div className="ets-pair">
+        {/* Sections 3 + 4 + 7 */}
+        <section className="card ets-card">
+          <h3 className="ets-title">Manager support · whole organisation</h3>
+          <div className="table-wrap">
+            <table className="ets-table ets-table--manager">
+              <thead>
+                <tr>
+                  <th>Checkpoint</th>
+                  <th title="Sponsorship received from senior leaders, 4 to 20">Received</th>
+                  <th title="Capacity to pass sponsorship on, 4 to 20">Capacity</th>
+                  <th>Manager load</th>
+                  <th>Support chain</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checkpoints.map((c) => (
+                  <tr key={c.key}>
+                    <td>{c.shortLabel}</td>
+                    <td>{c.managerCohortWithheld ? 'withheld' : fmt(c.receivedAvg)}</td>
+                    <td>{c.managerCohortWithheld ? 'withheld' : fmt(c.capacityAvg)}</td>
+                    <td>
+                      <StackedBar parts={LOAD_BANDS.map(([name, color]) => ({ label: name, value: c.loadBands?.[name] || 0, color }))} />
+                    </td>
+                    <td>
+                      <StackedBar parts={CHAIN_STATES.map(([name, short, color]) => ({ label: short, value: c.chainStates?.[name] || 0, color }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="ets-key">
+            {LOAD_BANDS.map(([name, color]) => (
+              <li key={name}><i style={{ background: color }} />{name}</li>
+            ))}
+          </ul>
+          <ul className="ets-key">
+            {CHAIN_STATES.map(([name, short, color]) => (
+              <li key={name}><i style={{ background: color }} />{short}</li>
+            ))}
+          </ul>
+          <p className="ets-note">
+            Received and capacity are out of 20 (14 is the line). Manager results stay organisation-wide: split by group, so few
+            managers would be in each that their answers could be identified.
+          </p>
+        </section>
+
+        {/* Section 6 */}
+        <section className="card ets-card">
+          <h3 className="ets-title">Manager themes · whole organisation</h3>
+          <div className="table-wrap">
+            <table className="ets-matrix">
+              <thead>
+                <tr>
+                  <th>Theme</th>
+                  {checkpoints.map((c) => <th key={c.key}>{c.shortLabel}</th>)}
+                  <th>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {MANAGER_DIMENSIONS.map(([id, name]) => {
+                  const values = checkpoints.map((c) => (c.managerCohortWithheld ? null : c.dimensions?.manager?.[id]));
+                  const firstVal = values.find((v) => Number.isFinite(v));
+                  const lastVal = [...values].reverse().find((v) => Number.isFinite(v));
+                  return (
+                    <tr key={id}>
+                      <td><span className="ets-matrix__id">{id}</span> {name}</td>
+                      {values.map((v, i) => (
+                        <td key={checkpoints[i].key} className={`ets-heat ets-heat--${heatTone(v)}`}>{fmt(v)}</td>
+                      ))}
+                      <td><Change from={firstVal} to={lastVal} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="ets-note">
+            Change saturation (MQ5, MQ6) and manager wellbeing (MQ15, MQ16), 1 to 5. Both feed Manager Load.
+          </p>
+        </section>
+      </div>
+
+      <TeamProgressChart
+        stages={progressStages}
+        threshold={threshold}
+        minSampleSize={minSampleSize}
+        title={progressLevel >= 0 ? `${levels[progressLevel]} progress across checkpoints` : undefined}
+        unit={progressLevel >= 0 ? String(levels[progressLevel]).toLowerCase() : 'team'}
+        focusKey={level >= 0 && groupKey ? groupKey : null}
+      />
+      <p className="ets-note ets-note--foot">
+        Groups with fewer than {minSampleSize} staff responses at a checkpoint are withheld (&ldquo;--&rdquo;) to keep answers
+        confidential.
+      </p>
+    </div>
+  );
+}

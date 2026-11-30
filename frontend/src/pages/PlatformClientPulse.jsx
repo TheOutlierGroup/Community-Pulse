@@ -6,6 +6,7 @@ import { normalizePulseHash, resolvePulseFocusedSection } from './pulseNavigatio
 import ReportDownloads from '../components/platform/ReportDownloads.jsx';
 import PulseTrendAnalysisSection from '../components/platform/PulseTrendAnalysisSection.jsx';
 import TeamProgressChart from '../components/platform/TeamProgressChart.jsx';
+import EventTrendSummary from '../components/platform/EventTrendSummary.jsx';
 import { teamsFromDashboard } from '../utils/teamProgress.js';
 import {
   buildReportDownloadFilename,
@@ -677,6 +678,8 @@ function buildTrendStageSnapshot(stageKey, label, payload) {
     available: Boolean(payload),
     // Per-team scores at this checkpoint (withheld teams already removed).
     teams: teamsFromDashboard(payload),
+    // Per business level (Division, Team...) for the Event mode summary.
+    groupLevels: Array.isArray(payload?.groupBreakdown) ? payload.groupBreakdown : [],
     adoptionScore: Number.isFinite(payload?.kpis?.adoptionScore) ? payload.kpis.adoptionScore : null,
     sponsorshipScore: Number.isFinite(payload?.kpis?.sponsorshipScore) ? payload.kpis.sponsorshipScore : null,
     quadrant: dominantQuadrant,
@@ -2173,15 +2176,32 @@ export default function PlatformClientPulse() {
               </div>
             </div>
           ) : null}
-          <PulseTrendAnalysisSection
-            loading={trendLoading}
-            error={trendError}
-            orderedStages={orderedTrendStages}
-            divergenceFlags={trendDivergenceFlags}
-            divergenceEmptyState={trendDivergenceEmptyState}
-            sectionSignals={trendSignals}
-          />
-          <TeamProgressChart stages={orderedTrendStages} threshold={threshold} minSampleSize={minSampleSize} />
+          {eventActive ? (
+            trendLoading ? (
+              <p className="muted">Loading trend data...</p>
+            ) : trendError ? (
+              <p className="error">{trendError}</p>
+            ) : (
+              <EventTrendSummary
+                stages={orderedTrendStages}
+                levelLabels={groupLevelLabels}
+                threshold={threshold}
+                minSampleSize={minSampleSize}
+              />
+            )
+          ) : (
+            <>
+              <PulseTrendAnalysisSection
+                loading={trendLoading}
+                error={trendError}
+                orderedStages={orderedTrendStages}
+                divergenceFlags={trendDivergenceFlags}
+                divergenceEmptyState={trendDivergenceEmptyState}
+                sectionSignals={trendSignals}
+              />
+              <TeamProgressChart stages={orderedTrendStages} threshold={threshold} minSampleSize={minSampleSize} />
+            </>
+          )}
         </>
       ) : null}
 

@@ -147,7 +147,14 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
  * (dots) with a straight line of best fit, coloured by direction. Teams
  * below the minimum group size at a checkpoint have no point there.
  */
-export default function TeamProgressChart({ stages, threshold = 28, minSampleSize = 5 }) {
+export default function TeamProgressChart({
+  stages,
+  threshold = 28,
+  minSampleSize = 5,
+  title = 'Team progress across checkpoints',
+  unit = 'team',
+  focusKey = null,
+}) {
   const [hovered, setHovered] = useState(null);
   const [pinned, setPinned] = useState('');
   const [showTable, setShowTable] = useState(false);
@@ -171,15 +178,15 @@ export default function TeamProgressChart({ stages, threshold = 28, minSampleSiz
     for (const t of [...adoption, ...sponsorship]) map.set(t.key, t.label);
     return [...map.entries()].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [adoption, sponsorship]);
-  const active = hovered || pinned || null;
+  const active = hovered || pinned || focusKey || null;
   const onPin = (key) => setPinned((current) => (current === key ? '' : key));
 
   if (checkpoints.length < 2 || teams.length === 0) {
     return (
       <section className="card team-progress">
-        <h3 className="team-progress__title">Team progress across checkpoints</h3>
+        <h3 className="team-progress__title">{title}</h3>
         <p className="muted" style={{ margin: 0 }}>
-          Team trends appear once at least two checkpoints have team results. A team is shown at a checkpoint once at
+          Trends appear once at least two checkpoints have {unit} results. A {unit} is shown at a checkpoint once at
           least {minSampleSize} of its staff have responded.
         </p>
       </section>
@@ -196,16 +203,16 @@ export default function TeamProgressChart({ stages, threshold = 28, minSampleSiz
     <section className="card team-progress">
       <div className="team-progress__head">
         <div>
-          <h3 className="team-progress__title">Team progress across checkpoints</h3>
+          <h3 className="team-progress__title">{title}</h3>
           <p className="team-progress__sub">
-            Each dot is a team&apos;s score at a checkpoint; the line is its trend (line of best fit).
+            Each dot is a {unit}&apos;s score at a checkpoint; the line is its trend (line of best fit).
           </p>
         </div>
         <div className="team-progress__controls">
           <label className="team-progress__select">
             <span>Highlight</span>
             <select value={pinned} onChange={(e) => setPinned(e.target.value)}>
-              <option value="">All teams</option>
+              <option value="">All {unit}s</option>
               {teams.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.label}
@@ -229,7 +236,7 @@ export default function TeamProgressChart({ stages, threshold = 28, minSampleSiz
           <table className="team-progress__table">
             <thead>
               <tr>
-                <th rowSpan={2}>Team</th>
+                <th rowSpan={2} style={{ textTransform: 'capitalize' }}>{unit}</th>
                 <th colSpan={checkpoints.length + 1}>Adoption readiness</th>
                 <th colSpan={checkpoints.length + 1}>Sponsorship credibility</th>
               </tr>
@@ -286,7 +293,7 @@ export default function TeamProgressChart({ stages, threshold = 28, minSampleSiz
       )}
       <p className="team-progress__note">
         Scores run from 8 to 40; the dashed line is the {threshold}-point threshold. A team appears at a checkpoint once at
-        least {minSampleSize} of its staff have responded, so some teams have gaps. &ldquo;--&rdquo; means withheld.
+        least {minSampleSize} of its staff have responded, so some {unit}s have gaps. &ldquo;--&rdquo; means withheld.
       </p>
     </section>
   );
