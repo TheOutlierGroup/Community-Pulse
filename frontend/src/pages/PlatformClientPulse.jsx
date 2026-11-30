@@ -759,19 +759,8 @@ export default function PlatformClientPulse() {
   }, [orgId]);
   const eventActive = Boolean(eventModeInfo?.active);
   const eventTheme = eventActive ? eventModeInfo.theme : null;
-  // Event mode: the client's colours apply to the whole screen while the
-  // dashboard is open (sidebar highlight included), then are removed.
-  useEffect(() => {
-    if (!eventActive) return undefined;
-    const vars = brandStyleVars(eventTheme);
-    const root = document.documentElement;
-    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value));
-    document.body.classList.add('event-themed');
-    return () => {
-      Object.keys(vars).forEach((name) => root.style.removeProperty(name));
-      document.body.classList.remove('event-themed');
-    };
-  }, [eventActive, eventTheme]);
+  // The client's colours on the page chrome are applied by
+  // PlatformClientLayout, which covers every Rhythm Engine page.
   const [groupInviteMap, setGroupInviteMap] = useState({});
   const [reports, setReports] = useState([]);
   const [reportsLoading, setReportsLoading] = useState(true);

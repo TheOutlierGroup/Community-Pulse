@@ -9,6 +9,9 @@ import { ArrowLeft } from 'lucide-react';
 import { IS_RHYTHM_ENGINE_SURFACE } from '../config/appSurface.js';
 import { DEFAULT_TAB } from '../hooks/useDocumentTitle.js';
 import { trendAnalysisVisibleFromOptions } from './pulseNavigationRules.js';
+import { brandStyleVars } from '../utils/eventModeTheme.js';
+import { EVENT_MODE_UPDATED } from '../utils/eventModeEvents.js';
+import '../styles/eventMode.css';
 
 function pulseTimepointFromSession(sessionPurpose) {
   const normalized = String(sessionPurpose || '').trim().toLowerCase();
@@ -463,6 +466,46 @@ export default function PlatformClientLayout() {
       document.title = previous;
     };
   }, [ok, loading, orgId, notFound, orgLoading, org, location.pathname]);
+
+  // Event mode: the client's colours apply to every Rhythm Engine page
+  // (dashboards, Respondents, Configurations) and are removed on leaving.
+  const onRhythmEngineRoute = Boolean(orgId) && location.pathname.startsWith(`/platform/clients/${orgId}/rhythm-engine`);
+  const [eventTheme, setEventTheme] = useState(null);
+  const [eventModeRev, setEventModeRev] = useState(0);
+  useEffect(() => {
+    const bump = () => setEventModeRev((n) => n + 1);
+    window.addEventListener(EVENT_MODE_UPDATED, bump);
+    return () => window.removeEventListener(EVENT_MODE_UPDATED, bump);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    if (!ok || !onRhythmEngineRoute) {
+      setEventTheme(null);
+      return undefined;
+    }
+    api
+      .get(`/api/platform/organizations/${orgId}/event-mode`)
+      .then(({ data }) => {
+        if (!cancelled) setEventTheme(data?.eventMode?.active ? data.eventMode.theme || null : null);
+      })
+      .catch(() => {
+        if (!cancelled) setEventTheme(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ok, onRhythmEngineRoute, orgId, eventModeRev]);
+  useEffect(() => {
+    if (!eventTheme) return undefined;
+    const vars = brandStyleVars(eventTheme);
+    const root = document.documentElement;
+    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value));
+    document.body.classList.add('event-themed');
+    return () => {
+      Object.keys(vars).forEach((name) => root.style.removeProperty(name));
+      document.body.classList.remove('event-themed');
+    };
+  }, [eventTheme]);
 
   const navContext = useMemo(
     () => ({

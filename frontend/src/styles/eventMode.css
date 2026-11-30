@@ -2123,3 +2123,65 @@ body.event-hide-timepoint .sidebar-pulse-timepoint {
   min-width: 0;
   padding: 0.08rem 0.4rem;
 }
+
+/* ── Event mode: brand colours across every Rhythm Engine page ──────────
+   Applied by PlatformClientLayout (body.event-themed) on the dashboards,
+   Respondents and Configurations. Chrome only: page wash, headers, card
+   edges, table headings, tabs and the sidebar. Status colours stay. */
+
+body.event-themed,
+body.event-themed .app-main {
+  background: var(--brand-page, var(--bg));
+}
+
+body.event-themed .app-sidebar {
+  background: #ffffff;
+  border-right-color: var(--brand-primary-wash, var(--border));
+}
+
+body.event-themed .sidebar-pulse-timepoint {
+  background: var(--brand-secondary-wash, var(--surface2));
+  border-color: var(--brand-secondary, var(--border));
+}
+
+body.event-themed .sidebar-pulse-timepoint__title,
+body.event-themed .pulse-platform-header__eyebrow {
+  color: var(--brand-secondary-text, var(--muted));
+}
+
+body.event-themed .pulse-platform-header__title,
+body.event-themed .pulse-settings-section-title {
+  color: var(--brand-text, var(--text));
+}
+
+body.event-themed .pulse-platform-header {
+  border-bottom: 3px solid var(--brand-secondary, var(--border));
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+body.event-themed .app-main .card {
+  border-top: 3px solid var(--accent);
+}
+
+body.event-themed .app-main table thead th {
+  color: var(--brand-secondary-text, var(--muted));
+}
+
+body.event-themed .app-main table thead tr {
+  background: var(--brand-secondary-wash, transparent);
+}
+
+body.event-themed .pulse-template-mode-switch {
+  background: var(--brand-primary-wash, var(--surface2));
+}
+
+body.event-themed .pulse-template-mode-switch__pill--active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+body.event-themed .app-main .btn-ghost,
+body.event-themed .app-main .btn-secondary {
+  border-color: var(--brand-outline, var(--border));
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EVENT_MODE_UPDATED } from '../../utils/eventModeEvents.js';
 import { Presentation } from 'lucide-react';
 import api from '../../services/api.js';
 import { useToast } from '../shared/ToastProvider.jsx';
@@ -137,6 +138,7 @@ export default function EventModePanel({ orgId, clientLogoUrl, hasLogo, onLogoCh
     setError('');
     try {
       const { data } = await api.put(`/api/platform/organizations/${orgId}/event-mode`, patch);
+      window.dispatchEvent(new Event(EVENT_MODE_UPDATED));
       applyServer(data.eventMode);
       showToast(successMessage, { variant: 'success' });
     } catch (e) {
