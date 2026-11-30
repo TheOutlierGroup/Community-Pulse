@@ -19,6 +19,7 @@ import ModalDialog from '../shared/ModalDialog.jsx';
  * Point in Time selector in the sidebar exactly as the old buttons did.
  */
 
+const SMALL_ORG_MINIMUM = 3;
 const WELCOME_TEMPLATE_MAX_TEXT_LENGTH = 4000;
 
 function stripHtmlToText(html) {
@@ -263,6 +264,22 @@ const TEMPLATE_CARDS = [
 
 export default function RhythmEngineEmailTemplates() {
   const { orgId, org, clientLogoUrl, pulseTimepoint, pulseDuringSessionId } = useOutletContext();
+  const [smallOrg, setSmallOrg] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!orgId) return undefined;
+    api
+      .get(`/api/platform/organizations/${orgId}/small-org-minimum`)
+      .then(({ data }) => {
+        if (!cancelled) setSmallOrg(data?.smallOrgMinimum || null);
+      })
+      .catch(() => {
+        if (!cancelled) setSmallOrg(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
   const { user } = useAuth();
   const { showToast } = useToast();
   const [dueDate, setDueDate] = useState('');
@@ -603,6 +620,18 @@ export default function RhythmEngineEmailTemplates() {
     }
   }
 
+  // Small-organisation minimum: sent invites say "3" where the template says
+  // "5" (server: applyPromisedMinimumToInvite). The preview does the same,
+  // so the editor matches what respondents receive.
+  const smallOrgOn = Boolean(smallOrg?.enabled);
+  const withPromisedMinimum = (html) =>
+    smallOrgOn
+      ? String(html || '').replace(
+          /(at least )5( people| managers)|(groups of )5( or more)/gi,
+          (match, a, b, c, d) => (a ? `${a}${SMALL_ORG_MINIMUM}${b}` : `${c}${SMALL_ORG_MINIMUM}${d}`)
+        )
+      : html;
+
   const previewName = 'Alex';
   // Same fallback the server uses when the client has no report contact.
   const previewContactInfo = String(org?.report_contact || '').trim() || 'your project lead';
@@ -614,13 +643,13 @@ export default function RhythmEngineEmailTemplates() {
     dueDate: formatDueDatePreview(dueDate) || dueDate || '',
     contactInfo: previewContactInfo,
   });
-  const previewBodyHtml = applyTemplatePlaceholders(editingTemplateBodyHtml, {
+  const previewBodyHtml = withPromisedMinimum(applyTemplatePlaceholders(editingTemplateBodyHtml, {
     name: previewName,
     link: previewLink,
     clientName: String(org?.name || ''),
     dueDate: formatDueDatePreview(dueDate) || dueDate || '',
     contactInfo: previewContactInfo,
-  });
+  }));
   const previewWelcomeBodyHtml = applyTemplatePlaceholders(editingWelcomeTemplateBodyHtml, {
     name: previewName,
     clientName: String(org?.name || ''),
@@ -633,6 +662,12 @@ export default function RhythmEngineEmailTemplates() {
         Templates are saved per survey stage. You are editing the templates for the{' '}
         <strong>{inviteTimepoint}</strong> survey; switch stage with the Point in Time selector in the sidebar.
       </p>
+      {smallOrgOn ? (
+        <p className="muted" role="note" style={{ margin: '0 0 0.9rem' }}>
+          This client reports groups of {SMALL_ORG_MINIMUM} or more. Where a template says &ldquo;at least 5&rdquo; or
+          &ldquo;groups of 5&rdquo;, invites are sent with {SMALL_ORG_MINIMUM}, as the preview shows.
+        </p>
+      ) : null}
       {missingDuringSession ? (
         <p className="error">Select or create a During checkpoint before editing During templates.</p>
       ) : null}

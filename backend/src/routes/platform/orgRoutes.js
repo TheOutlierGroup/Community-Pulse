@@ -57,6 +57,7 @@ import {
 import { sendOrganizationInvite, orgInviteExpiryDate } from '../../services/orgInvite.js';
 import { buildGroupBreakdown } from '../../services/groupBreakdown.js';
 import {
+  minimumDetail,
   minimumForStageRows,
   minimumToPromise,
   smallOrgMinimumEnabled,
@@ -4617,6 +4618,9 @@ export function registerPlatformOrgRoutes(router) {
       // perceptionGapAnalysis; each byManager row carries its own
       // sampleSizeMet for that manager's team.
       minSampleSize: minSampleSize,
+      // Small-organisation minimum: whether it is on, and how many completed
+      // responses at this checkpoint were told 5 (each holds it at 5).
+      minimumDetail: minimumDetail(org.settings, currentRows),
       orgSampleSizeMet: orgScoreSampleSizeMet,
       dimensionsSampleSizeMet,
       employeeDimensionsSampleSizeMet,

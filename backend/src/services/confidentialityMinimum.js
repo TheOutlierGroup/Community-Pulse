@@ -42,25 +42,48 @@ function promiseForRow(row) {
   return Number.isInteger(value) && value >= SMALL_ORG_MINIMUM ? value : STANDARD_MINIMUM;
 }
 
+// Only a completed response can appear in a result, so only completed
+// responses hold a group to the minimum they were told. An unfinished
+// response promised 5 (for example a link opened before the setting was
+// turned on) used to hold the whole checkpoint at 5. If that person
+// finishes later, the checkpoint moves to 5 from then on, so their promise
+// is still kept.
+function isCompleted(row) {
+  return Boolean(row?.completed_at);
+}
+
 /**
- * Minimum group size for a reporting group, given every response row in
- * it (completed and in progress).
+ * Minimum group size for a reporting group, given its response rows
+ * (completed and in progress; only completed rows count).
  */
 export function minimumForStageRows(settings, rows) {
-  if (!smallOrgMinimumEnabled(settings)) return STANDARD_MINIMUM;
-  const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return SMALL_ORG_MINIMUM;
-  return Math.max(...list.map(promiseForRow));
+  return minimumDetail(settings, rows).minimum;
+}
+
+/**
+ * The minimum plus why: how many completed responses were told the
+ * standard minimum (each one holds the checkpoint at 5).
+ */
+export function minimumDetail(settings, rows) {
+  if (!smallOrgMinimumEnabled(settings)) return { minimum: STANDARD_MINIMUM, enabled: false, heldByCount: 0 };
+  const completed = (Array.isArray(rows) ? rows : []).filter(isCompleted);
+  const heldByCount = completed.filter((row) => promiseForRow(row) > SMALL_ORG_MINIMUM).length;
+  const minimum = completed.length ? Math.max(SMALL_ORG_MINIMUM, ...completed.map(promiseForRow)) : SMALL_ORG_MINIMUM;
+  return { minimum, enabled: true, heldByCount };
 }
 
 /**
  * Minimum to tell a respondent opening the survey. `otherRows` are the
- * other responses already in their session (excluding their own).
+ * other responses already in their session (excluding their own). They are
+ * told 5 only when a completed response already holds the checkpoint at 5,
+ * so the number they see matches what is reported.
  */
 export function minimumToPromise(settings, otherRows) {
   if (!smallOrgMinimumEnabled(settings)) return STANDARD_MINIMUM;
   const list = Array.isArray(otherRows) ? otherRows : [];
-  return list.some((row) => promiseForRow(row) > SMALL_ORG_MINIMUM) ? STANDARD_MINIMUM : SMALL_ORG_MINIMUM;
+  return list.some((row) => isCompleted(row) && promiseForRow(row) > SMALL_ORG_MINIMUM)
+    ? STANDARD_MINIMUM
+    : SMALL_ORG_MINIMUM;
 }
 
 /** Admin payload. */
