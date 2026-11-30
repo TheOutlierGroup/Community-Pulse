@@ -35,12 +35,18 @@ export function setMfaReverifyPrompt(prompt) {
   reverifyPrompt = prompt;
 }
 
+/**
+ * True when a request failed only because the admin's multi-factor
+ * verification has lapsed. By the time a caller sees this the prompt has
+ * already been offered and was cancelled or failed, so the screen should
+ * say how to continue rather than treat it as "no data".
+ */
+export function isMfaReverifyError(error) {
+  return Boolean(error?.response?.status === 403 && error.response.data?.mfaReverifyRequired);
+}
+
 function needsReverify(error) {
-  return (
-    error?.response?.status === 403
-    && error.response.data?.mfaReverifyRequired
-    && !error.config?.__mfaReverifyRetry
-  );
+  return isMfaReverifyError(error) && !error.config?.__mfaReverifyRetry;
 }
 
 /** One dialog even when several requests lapse together. */
