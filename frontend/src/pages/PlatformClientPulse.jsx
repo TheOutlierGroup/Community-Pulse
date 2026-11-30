@@ -1704,6 +1704,14 @@ export default function PlatformClientPulse() {
           </button>
         </section>
       ) : null}
+      {dashboard?.minimumDetail?.enabled && minSampleSize > 3 && dashboard.minimumDetail.heldByCount > 0 ? (
+        <p className="small-org-held-note" role="note">
+          Groups of 3 is on for this client, but this checkpoint reports groups of {minSampleSize} or more:{' '}
+          {dashboard.minimumDetail.heldByCount} completed{' '}
+          {dashboard.minimumDetail.heldByCount === 1 ? 'response was' : 'responses were'} told the minimum is{' '}
+          {minSampleSize}, and that promise is kept.
+        </p>
+      ) : null}
       {!eventActive && showTopSummaryCard ? (
         <section className="pulse-clean-header card">
         <div className="pulse-clean-header__top">

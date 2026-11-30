@@ -185,7 +185,7 @@ test('small-organisation minimum: a fresh session is told 3 and the promise is r
   assert.deepEqual(promises, [3]);
 });
 
-test('small-organisation minimum: a session already told 5 keeps telling 5', async () => {
+test('small-organisation minimum: a session where a completed response was told 5 keeps telling 5', async () => {
   const invite = {
     id: 'invite-1', organization_id: 'org-1', token_hash: hashInviteToken(RAW_TOKEN),
     survey_role: 'staff', timepoint_phase: 'pre', display_name: 'Sam',
@@ -208,7 +208,9 @@ test('small-organisation minimum: a session already told 5 keeps telling 5', asy
     pulseLinkResponseModel: {
       getResponse: async () => null,
       ensureResponseRow: async () => {},
-      listResponsesForSession: async () => [{ invite_id: 'early', stage: 'pre', promised_min_group_size: null }],
+      listResponsesForSession: async () => [
+        { invite_id: 'early', stage: 'pre', promised_min_group_size: null, completed_at: '2026-11-20T00:00:00Z' },
+      ],
       setPromisedMinGroupSize: async (_i, _s, v) => v,
     },
   });

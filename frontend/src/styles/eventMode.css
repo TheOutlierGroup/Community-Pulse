@@ -2343,3 +2343,13 @@ body.event-themed .app-main .btn-secondary {
     grid-template-columns: 1fr;
   }
 }
+
+.small-org-held-note {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  background: #fdf3dc;
+  border: 1px solid #f2d58f;
+  color: #6b4500;
+  font-size: 0.9rem;
+}
