@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { buildTeamSeries } from '../../utils/teamProgress.js';
+import { biggestMovers, buildTeamSeries, spreadLabels } from '../../utils/teamProgress.js';
 
 const W = 520;
 const H = 280;
@@ -15,7 +15,7 @@ function formatChange(change) {
   return `${sign}${Math.abs(change).toFixed(1)} points per checkpoint`;
 }
 
-function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin }) {
+function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin, movers = false }) {
   const wrapRef = useRef(null);
   const [tip, setTip] = useState(null);
   const n = Math.max(stages.length, 1);
@@ -40,7 +40,16 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
     setTip(null);
   }
 
-  const ordered = [...series].sort((a, b) => (a.key === active ? 1 : 0) - (b.key === active ? 1 : 0));
+  // "Biggest movers": with nothing highlighted, only the steepest risers and
+  // fallers are drawn at full strength and labelled; the rest stay faint.
+  const featured = movers && !active ? biggestMovers(series) : null;
+  const isLead = (key) => (featured ? featured.has(key) : active === key);
+  const ordered = [...series].sort((a, b) => (isLead(a.key) ? 1 : 0) - (isLead(b.key) ? 1 : 0));
+  const endY = (team) => {
+    const last = team.points[team.points.length - 1];
+    return sy(team.fit ? team.fit.at(last.x) : last.y);
+  };
+  const labelY = spreadLabels(series.filter((t) => isLead(t.key)).map((t) => ({ key: t.key, y: endY(t) })));
 
   return (
     <figure className="team-progress__panel" ref={wrapRef}>
@@ -65,8 +74,8 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
         ))}
 
         {ordered.map((team) => {
-          const dim = active && active !== team.key;
-          const isActive = active === team.key;
+          const dim = featured ? !featured.has(team.key) : Boolean(active && active !== team.key);
+          const isActive = isLead(team.key);
           const first = team.points[0];
           const last = team.points[team.points.length - 1];
           return (
@@ -110,7 +119,7 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
                 </g>
               ))}
               {isActive ? (
-                <text className="team-progress__end-label" x={sx(last.x) + 10} y={sy(team.fit ? team.fit.at(last.x) : last.y)} dy="0.32em">
+                <text className="team-progress__end-label" x={sx(last.x) + 10} y={labelY.get(team.key) ?? endY(team)} dy="0.32em">
                   {team.label.length > 14 ? `${team.label.slice(0, 13)}…` : team.label}
                 </text>
               ) : null}
@@ -158,6 +167,9 @@ export default function TeamProgressChart({
 }) {
   const [hovered, setHovered] = useState(null);
   const [pinned, setPinned] = useState('');
+  // Compact (Event mode) starts on "Biggest movers"; ALL shows every team.
+  const ALL = '__all';
+  const movers = compact && pinned === '';
   const [showTable, setShowTable] = useState(false);
 
   const checkpoints = useMemo(
@@ -179,7 +191,7 @@ export default function TeamProgressChart({
     for (const t of [...adoption, ...sponsorship]) map.set(t.key, t.label);
     return [...map.entries()].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [adoption, sponsorship]);
-  const active = hovered || pinned || focusKey || null;
+  const active = hovered || (pinned && pinned !== ALL ? pinned : null) || focusKey || null;
   const onPin = (key) => setPinned((current) => (current === key ? '' : key));
 
   if (checkpoints.length < 2 || teams.length === 0) {
@@ -213,7 +225,14 @@ export default function TeamProgressChart({
           <label className="team-progress__select">
             <span>Highlight</span>
             <select value={pinned} onChange={(e) => setPinned(e.target.value)}>
-              <option value="">All {unit}s</option>
+              {compact ? (
+                <>
+                  <option value="">Biggest movers</option>
+                  <option value={ALL}>All {unit}s</option>
+                </>
+              ) : (
+                <option value="">All {unit}s</option>
+              )}
               {teams.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.label}
@@ -228,7 +247,7 @@ export default function TeamProgressChart({
       </div>
       <ul className="team-progress__legend" aria-label="Trend direction">
         <li><i className="team-progress__swatch team-progress__swatch--rising" aria-hidden="true" />Rising</li>
-        <li><i className="team-progress__swatch team-progress__swatch--flat" aria-hidden="true" />Flat (within ±0.5 a checkpoint)</li>
+        <li><i className="team-progress__swatch team-progress__swatch--flat" aria-hidden="true" />{compact ? 'Flat' : 'Flat (within ±0.5 a checkpoint)'}</li>
         <li><i className="team-progress__swatch team-progress__swatch--falling" aria-hidden="true" />Falling (dashed)</li>
       </ul>
 
@@ -279,6 +298,7 @@ export default function TeamProgressChart({
             active={active}
             setHovered={setHovered}
             onPin={onPin}
+            movers={movers}
           />
           <Panel
             title="Sponsorship credibility"
@@ -289,6 +309,7 @@ export default function TeamProgressChart({
             active={active}
             setHovered={setHovered}
             onPin={onPin}
+            movers={movers}
           />
         </div>
       )}

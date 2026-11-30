@@ -105,7 +105,7 @@ function ManagerSupport({ checkpoints }) {
       <p className="ets-headline">{summary}</p>
       <div className="ets-msupport">
         <div className="ets-mblock">
-          <h4 className="ets-mblock__title">Sponsorship scores <span>out of 20 · line at {MANAGER_SUBSCORE_LINE}</span></h4>
+          <h4 className="ets-mblock__title">Sponsorship scores</h4>
           <table className="ets-mtable">
             <thead>{head}</thead>
             <tbody>
@@ -123,9 +123,11 @@ function ManagerSupport({ checkpoints }) {
                     const above = v >= MANAGER_SUBSCORE_LINE;
                     return (
                       <td key={c.key}>
-                        <span className={`ets-score ets-score--${above ? 'above' : 'below'}`}>
+                        <span
+                          className={`evb evb--${above ? 'good' : 'bad'}`}
+                          title={`${above ? 'At or above' : 'Below'} the ${MANAGER_SUBSCORE_LINE}-point line (out of 20)`}
+                        >
                           {v.toFixed(1)}
-                          <small>{above ? 'above' : 'below'}</small>
                         </span>
                       </td>
                     );

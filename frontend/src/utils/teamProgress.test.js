@@ -42,3 +42,21 @@ test('series match teams across checkpoints and skip withheld points', () => {
   assert.deepEqual(sales.points.map((p) => p.stage), ['Pre', 'Post'], 'During withheld');
   assert.equal(sales.direction, 'falling');
 });
+
+test('biggestMovers picks the steepest risers and fallers only', async () => {
+  const { biggestMovers } = await import('./teamProgress.js');
+  const s = (key, direction, change) => ({ key, direction, change });
+  const got = biggestMovers([
+    s('a', 'rising', 3), s('b', 'rising', 1), s('c', 'rising', 2),
+    s('d', 'falling', -1), s('e', 'falling', -4), s('f', 'flat', 0.1), s('g', 'none', null),
+  ]);
+  assert.deepEqual([...got].sort(), ['a', 'c', 'd', 'e']);
+});
+
+test('spreadLabels keeps labels at least the gap apart', async () => {
+  const { spreadLabels } = await import('./teamProgress.js');
+  const got = spreadLabels([{ key: 'a', y: 100 }, { key: 'b', y: 104 }, { key: 'c', y: 200 }], 13);
+  assert.equal(got.get('a'), 100);
+  assert.equal(got.get('b'), 113);
+  assert.equal(got.get('c'), 200);
+});

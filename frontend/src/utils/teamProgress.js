@@ -85,3 +85,37 @@ export function buildTeamSeries(stages, measure) {
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
+
+/**
+ * The teams worth pointing at first: the `count` biggest risers and the
+ * `count` biggest fallers by trend slope. Flat and single-checkpoint teams
+ * are never featured.
+ *
+ * @param {{ key: string, direction: string, change: number|null }[]} series
+ * @returns {Set<string>} featured team keys
+ */
+export function biggestMovers(series, count = 2) {
+  const list = (Array.isArray(series) ? series : []).filter((s) => Number.isFinite(s?.change));
+  const rising = list.filter((s) => s.direction === 'rising').sort((a, b) => b.change - a.change).slice(0, count);
+  const falling = list.filter((s) => s.direction === 'falling').sort((a, b) => a.change - b.change).slice(0, count);
+  return new Set([...rising, ...falling].map((s) => s.key));
+}
+
+/**
+ * Spreads end-of-line labels apart vertically so they don't overlap.
+ *
+ * @param {{ key: string, y: number }[]} labels desired positions (SVG units)
+ * @param {number} gap minimum distance between labels
+ * @returns {Map<string, number>} adjusted y per key
+ */
+export function spreadLabels(labels, gap = 13) {
+  const sorted = [...labels].sort((a, b) => a.y - b.y);
+  const out = new Map();
+  let prev = -Infinity;
+  for (const l of sorted) {
+    const y = Math.max(l.y, prev + gap);
+    out.set(l.key, y);
+    prev = y;
+  }
+  return out;
+}

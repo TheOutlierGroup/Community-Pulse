@@ -805,6 +805,13 @@ export default function PlatformClientPulse() {
   const showReadinessSection = pulseFocusedSection === 'organisation-scores';
   const showScoresSection = pulseFocusedSection === 'sponsorship-analysis';
   const showTrendSection = pulseFocusedSection === 'trend-analysis';
+  // Event mode: Trend shows every checkpoint at once, so the sidebar's
+  // single "Point in time" picker would only confuse an audience there.
+  useEffect(() => {
+    if (!(eventActive && showTrendSection)) return undefined;
+    document.body.classList.add('event-hide-timepoint');
+    return () => document.body.classList.remove('event-hide-timepoint');
+  }, [eventActive, showTrendSection]);
   const showTeamLevelSection = pulseFocusedSection === 'team-level-view';
   const showReportsSection = pulseFocusedSection === 'reports';
   // Stages not started yet (no During checkpoint, Post not opened) are left

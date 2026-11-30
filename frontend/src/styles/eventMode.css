@@ -2032,24 +2032,6 @@ body.event-themed .sidebar-nav-link--active {
   color: #b42318;
 }
 
-.ets-score {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.ets-score small {
-  font-size: 0.65rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.ets-score--above small { color: #1e6b37; }
-.ets-score--below small { color: #b42318; }
-
 /* ── People view (Event mode): theme comparison and Results by team ──── */
 
 .event-mode-dash .pulse-clean-dimensions__title,
@@ -2130,3 +2112,14 @@ body.event-themed .sidebar-nav-link--active {
 .evb--bad { background: #fde7e7; color: #b42318; border-color: #f5b8b5; }
 .evb--neutral { background: var(--surface2); color: var(--text); border-color: var(--border); }
 .evb--none { background: transparent; color: var(--muted); }
+
+/* Event mode, Trend Analysis: every checkpoint is on screen, so the
+   single-checkpoint picker in the sidebar is hidden. */
+body.event-hide-timepoint .sidebar-pulse-timepoint {
+  display: none;
+}
+
+.ets-mtable .evb {
+  min-width: 0;
+  padding: 0.08rem 0.4rem;
+}
