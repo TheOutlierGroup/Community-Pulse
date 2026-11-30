@@ -154,6 +154,7 @@ export default function TeamProgressChart({
   title = 'Team progress across checkpoints',
   unit = 'team',
   focusKey = null,
+  compact = false,
 }) {
   const [hovered, setHovered] = useState(null);
   const [pinned, setPinned] = useState('');
@@ -204,7 +205,7 @@ export default function TeamProgressChart({
       <div className="team-progress__head">
         <div>
           <h3 className="team-progress__title">{title}</h3>
-          <p className="team-progress__sub">
+          <p className="team-progress__sub" hidden={compact}>
             Each dot is a {unit}&apos;s score at a checkpoint; the line is its trend (line of best fit).
           </p>
         </div>
@@ -291,7 +292,7 @@ export default function TeamProgressChart({
           />
         </div>
       )}
-      <p className="team-progress__note">
+      <p className="team-progress__note" hidden={compact}>
         Scores run from 8 to 40; the dashed line is the {threshold}-point threshold. A team appears at a checkpoint once at
         least {minSampleSize} of its staff have responded, so some {unit}s have gaps. &ldquo;--&rdquo; means withheld.
       </p>
