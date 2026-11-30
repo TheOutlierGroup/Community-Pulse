@@ -2242,7 +2242,7 @@ export default function PlatformClientPulse() {
                 >
                   {formatScore(dashboard?.sponsorshipAnalysis?.section1?.received?.avg ?? null)}
                 </p>
-                <p className="pulse-sa-subscore__denom">
+                <p className="pulse-sa-subscore__denom" hidden={eventActive}>
                   /{dashboard?.sponsorshipAnalysis?.section1?.received?.denominator || 20} points
                   &nbsp;&nbsp;{dashboard?.sponsorshipAnalysis?.section1?.received?.questionRangeLabel || 'MQ9 — MQ12'}
                 </p>
@@ -2277,7 +2277,7 @@ export default function PlatformClientPulse() {
                 >
                   {formatScore(dashboard?.sponsorshipAnalysis?.section1?.capacity?.avg ?? null)}
                 </p>
-                <p className="pulse-sa-subscore__denom">
+                <p className="pulse-sa-subscore__denom" hidden={eventActive}>
                   /{dashboard?.sponsorshipAnalysis?.section1?.capacity?.denominator || 20} points
                   &nbsp;&nbsp;{dashboard?.sponsorshipAnalysis?.section1?.capacity?.questionRangeLabel || 'MQ13 — MQ16'}
                 </p>
@@ -2422,6 +2422,87 @@ export default function PlatformClientPulse() {
                 {eventActive ? null : dashboard.sponsorshipAnalysis.section5.explainer
                   || 'Maps the sponsorship chain state to each team — distinguishing teams with local failure from those experiencing the broader organisational pattern, and identifying which teams require targeted pre-launch engagement.'}
               </p>
+              {eventActive ? (
+                <div className="table-wrap">
+                  <table className="ets-table event-team-table">
+                    <thead>
+                      <tr>
+                        <th>Team</th>
+                        <th className="is-num">Responses</th>
+                        <th>Support chain</th>
+                        <th>Manager load</th>
+                        <th className="is-num">Support received</th>
+                        <th className="is-num">Capacity to lead</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownChainRows.map((row) => {
+                        const chain = chainMatrixQuadOrder.find(
+                          (q) => q.backendName === row.chainState || q.status === row.chainState
+                        );
+                        const chainTone = {
+                          'Chain Functioning': 'good',
+                          'Managers Resilient, Under-Supported': 'warn',
+                          'Breaking at Manager Level': 'serious',
+                          'Sponsorship Failed at Both Levels': 'bad',
+                        }[chain?.backendName];
+                        const bandTone = { Sustainable: 'good', Stretched: 'warn', 'At Capacity': 'serious', Overloaded: 'bad' }[row.loadBand];
+                        const s1 = dashboard?.sponsorshipAnalysis?.section1 || {};
+                        // Row averages are per question (1 to 5); the cohort
+                        // thresholds are on the four-question total (4 to 20).
+                        const subScores = [
+                          [row.receivedAvg, (s1.received?.threshold ?? 12) / 4],
+                          [row.capacityAvg, (s1.capacity?.threshold ?? 12) / 4],
+                        ];
+                        return (
+                          <tr key={row.managerId}>
+                            <td>
+                              <div className="event-team-table__name">
+                                <span>{row.teamName}</span>
+                              </div>
+                            </td>
+                            <td className="is-num">{row.responses || 0}</td>
+                            {row.chainState == null ? (
+                              <td colSpan={4} className="event-team-table__withheld">
+                                Withheld: fewer than {minSampleSize} staff responses
+                              </td>
+                            ) : (
+                              <>
+                                <td>
+                                  {chainTone ? (
+                                    <span className={`evb evb--${chainTone}`}>{chain.label}</span>
+                                  ) : (
+                                    <span className="muted">--</span>
+                                  )}
+                                </td>
+                                <td>
+                                  {bandTone ? (
+                                    <span className={`evb evb--${bandTone}`}>
+                                      <i className="evb__dot" aria-hidden="true" />
+                                      {row.loadBand}
+                                    </span>
+                                  ) : (
+                                    <span className="event-team-table__muted">Withheld</span>
+                                  )}
+                                </td>
+                                {subScores.map(([value, cut], i) => (
+                                  <td key={i} className="is-num">
+                                    {Number.isFinite(value) ? (
+                                      <span className={`evb evb--${value >= cut ? 'good' : 'bad'}`}>{formatScore(value)}</span>
+                                    ) : (
+                                      <span className="muted">--</span>
+                                    )}
+                                  </td>
+                                ))}
+                              </>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
               <div className="pulse-sa-table-wrap">
                 <table className="pulse-sa-matrix">
                   <thead>
@@ -2484,6 +2565,18 @@ export default function PlatformClientPulse() {
                   </tbody>
                 </table>
               </div>
+              )}
+              {eventActive ? (
+                <p className="ets-note" style={{ marginTop: '0.5rem' }}>
+                  {(() => {
+                    const s1 = dashboard?.sponsorshipAnalysis?.section1 || {};
+                    const r = formatScore((s1.received?.threshold ?? 12) / 4);
+                    const c = formatScore((s1.capacity?.threshold ?? 12) / 4);
+                    const cut = r === c ? `${r}` : `${r} for support received and ${c} for capacity to lead`;
+                    return `Scores are each team's managers' average answer, from 1 to 5: green at or above ${cut}, red below. Results are withheld for teams with fewer than ${minSampleSize} staff responses, to keep answers confidential.`;
+                  })()}
+                </p>
+              ) : null}
               {eventActive && eventChainRows.length > EVENT_LIST_LIMIT ? (
                 <div className="event-dash-more">
                   <button type="button" className="btn btn-ghost" onClick={() => setEventShowAllChainTeams((v) => !v)}>
