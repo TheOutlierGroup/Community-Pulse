@@ -6,6 +6,7 @@ import { normalizePulseHash, resolvePulseFocusedSection } from './pulseNavigatio
 import ReportDownloads from '../components/platform/ReportDownloads.jsx';
 import PulseTrendAnalysisSection from '../components/platform/PulseTrendAnalysisSection.jsx';
 import TeamProgressChart from '../components/platform/TeamProgressChart.jsx';
+import EventScenarios from '../components/platform/EventScenarios.jsx';
 import EventTrendSummary from '../components/platform/EventTrendSummary.jsx';
 import { teamsFromDashboard } from '../utils/teamProgress.js';
 import {
@@ -1893,8 +1894,8 @@ export default function PlatformClientPulse() {
                   <strong>
                     {Number.isFinite(score)
                       ? score >= threshold
-                        ? `above the ${threshold}-point line`
-                        : `below the ${threshold}-point line`
+                        ? 'above the acceptable threshold'
+                        : 'below the acceptable threshold'
                       : 'not enough responses yet'}
                   </strong>
                 </p>
@@ -1927,25 +1928,8 @@ export default function PlatformClientPulse() {
                 Hidden to protect confidentiality: fewer than {minSampleSize} responses.
               </p>
             )}
-            {micDropScenarios.length > 0 ? (
-              <details className="event-survey__why" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-                <summary>See scenarios ({micDropScenarios.length})</summary>
-                <div className="pulse-clean-exec__scenarios" style={{ margin: '0 0.6rem 0.6rem' }}>
-                  {micDropScenarios.map((scenario) => (
-                    <article key={scenario.id} className="pulse-clean-exec__scenario">
-                      <p className="pulse-clean-exec__scenario-tag">{scenario.tag}</p>
-                      <h4 className="pulse-clean-exec__scenario-title">{scenario.title}</h4>
-                      <p className="pulse-clean-exec__scenario-text">{scenario.textA}</p>
-                      <p className="pulse-clean-exec__scenario-text">{scenario.textB}</p>
-                      <p className="pulse-clean-exec__scenario-outcome">
-                        <strong>Projected outcome:</strong> {scenario.outcome}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-              </details>
-            ) : null}
           </section>
+          <EventScenarios scenarios={micDropScenarios} />
         </>
       ) : null}
 
