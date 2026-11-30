@@ -57,31 +57,141 @@ function heatTone(value) {
   return 'h1';
 }
 
-function Change({ from, to }) {
+function Change({ from, to, goodWhenUp = true, unit = '' }) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return <span className="ets-change">--</span>;
   const d = Math.round((to - from) * 10) / 10;
   const dir = d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'flat';
+  // goodWhenUp null: the move is neither good nor bad (for example Stretched).
+  const tone = dir === 'flat' || goodWhenUp == null ? 'flat' : (dir === 'up') === goodWhenUp ? 'good' : 'bad';
   return (
-    <span className={`ets-change ets-change--${dir}`}>
+    <span className={`ets-change ets-change--${tone}`}>
       {dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'} {d > 0 ? '+' : ''}
-      {d.toFixed(1)}
+      {unit === '%' ? Math.round(d) : d.toFixed(1)}
+      {unit}
     </span>
   );
 }
 
-function StackedBar({ parts }) {
-  const total = parts.reduce((s, p) => s + (p.value || 0), 0);
-  if (!total) return <span className="muted">withheld</span>;
+const MANAGER_SUBSCORE_LINE = 14;
+
+function pctCell(value, withheld) {
+  if (withheld) return <span className="muted">withheld</span>;
+  return `${Math.round(value || 0)}%`;
+}
+
+/** Sections 3, 4 and 7 as three small matrices with a one-line summary. */
+function ManagerSupport({ checkpoints }) {
+  const latest = checkpoints[checkpoints.length - 1];
+  const first = checkpoints.find((c) => !c.managerCohortWithheld);
+  const summary = !latest || latest.managerCohortWithheld
+    ? 'Manager results are withheld at the latest checkpoint: fewer than 5 managers have responded.'
+    : `${latest.shortLabel}: ${Math.round(latest.loadBands?.Sustainable || 0)}% of managers have sustainable load and ${Math.round(
+        latest.loadBands?.Overloaded || 0
+      )}% are overloaded. The support chain is working for ${Math.round(
+        latest.chainStates?.['Chain Functioning'] || 0
+      )}% of managers; it has failed at both levels for ${Math.round(
+        latest.chainStates?.['Sponsorship Failed at Both Levels'] || 0
+      )}%.`;
+  const head = (
+    <tr>
+      <th />
+      {checkpoints.map((c) => <th key={c.key}>{c.shortLabel}</th>)}
+      <th>Change</th>
+    </tr>
+  );
   return (
-    <div className="ets-stack" title={parts.map((p) => `${p.label} ${Math.round(p.value)}%`).join(' · ')}>
-      {parts
-        .filter((p) => p.value > 0)
-        .map((p) => (
-          <span key={p.label} style={{ flex: p.value, background: p.color }}>
-            {p.value >= 12 ? `${Math.round(p.value)}%` : ''}
-          </span>
-        ))}
-    </div>
+    <section className="card ets-card">
+      <h3 className="ets-title">Manager support · whole organisation</h3>
+      <p className="ets-headline">{summary}</p>
+      <div className="ets-msupport">
+        <div className="ets-mblock">
+          <h4 className="ets-mblock__title">Sponsorship scores <span>out of 20 · line at {MANAGER_SUBSCORE_LINE}</span></h4>
+          <table className="ets-mtable">
+            <thead>{head}</thead>
+            <tbody>
+              {[
+                ['receivedAvg', 'Received from senior leaders'],
+                ['capacityAvg', 'Capacity to pass it on'],
+              ].map(([field, label]) => (
+                <tr key={field}>
+                  <td>{label}</td>
+                  {checkpoints.map((c) => {
+                    const v = c[field];
+                    if (c.managerCohortWithheld || !Number.isFinite(v)) {
+                      return <td key={c.key}><span className="muted">withheld</span></td>;
+                    }
+                    const above = v >= MANAGER_SUBSCORE_LINE;
+                    return (
+                      <td key={c.key}>
+                        <span className={`ets-score ets-score--${above ? 'above' : 'below'}`}>
+                          {v.toFixed(1)}
+                          <small>{above ? 'above' : 'below'}</small>
+                        </span>
+                      </td>
+                    );
+                  })}
+                  <td><Change from={first?.[field]} to={latest?.managerCohortWithheld ? null : latest?.[field]} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ets-mblock">
+          <h4 className="ets-mblock__title">Manager load <span>% of managers</span></h4>
+          <table className="ets-mtable">
+            <thead>{head}</thead>
+            <tbody>
+              {LOAD_BANDS.map(([name, color], i) => (
+                <tr key={name}>
+                  <td><i className="ets-dot" style={{ background: color }} />{name}</td>
+                  {checkpoints.map((c) => (
+                    <td key={c.key} className={name === 'Overloaded' && (c.loadBands?.Overloaded || 0) > 10 ? 'ets-alert' : ''}>
+                      {pctCell(c.loadBands?.[name], c.managerCohortWithheld)}
+                    </td>
+                  ))}
+                  <td>
+                    <Change
+                      unit="%"
+                      goodWhenUp={i === 0 ? true : i === 1 ? null : false}
+                      from={first?.loadBands?.[name]}
+                      to={latest?.managerCohortWithheld ? null : latest?.loadBands?.[name]}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ets-mblock">
+          <h4 className="ets-mblock__title">Support chain <span>% of managers</span></h4>
+          <table className="ets-mtable">
+            <thead>{head}</thead>
+            <tbody>
+              {CHAIN_STATES.map(([name, short, color], i) => (
+                <tr key={name}>
+                  <td><i className="ets-dot" style={{ background: color }} />{short}</td>
+                  {checkpoints.map((c) => (
+                    <td key={c.key}>{pctCell(c.chainStates?.[name], c.managerCohortWithheld)}</td>
+                  ))}
+                  <td>
+                    <Change
+                      unit="%"
+                      goodWhenUp={i === 0}
+                      from={first?.chainStates?.[name]}
+                      to={latest?.managerCohortWithheld ? null : latest?.chainStates?.[name]}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="ets-note">
+        Bold red marks more than 10% of managers overloaded (the &ldquo;do not launch&rdquo; signal). Manager results stay
+        organisation-wide: split by group, so few managers would be in each that their answers could be identified.
+      </p>
+    </section>
   );
 }
 
@@ -148,8 +258,14 @@ function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold }) {
               </circle>
             ))}
             {labelled && last ? (
-              <text className="ets-quad__label" x={sx(last.adoption) + 9} y={sy(last.sponsorship)} dy="0.32em">
-                {path.label}
+              // Near the right edge the label sits to the left of the dot so it never runs off the chart.
+              <text
+                className="ets-quad__label"
+                x={sx(last.adoption) > M.left + iw * 0.6 ? sx(last.adoption) - 10 : sx(last.adoption) + 10}
+                y={sy(last.sponsorship) - 12}
+                textAnchor={sx(last.adoption) > M.left + iw * 0.6 ? 'end' : 'start'}
+              >
+                {path.label.length > 22 ? `${path.label.slice(0, 21)}…` : path.label}
               </text>
             ) : null}
             {pts.map((p) => (
@@ -444,51 +560,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
 
       <div className="ets-pair">
         {/* Sections 3 + 4 + 7 */}
-        <section className="card ets-card">
-          <h3 className="ets-title">Manager support · whole organisation</h3>
-          <div className="table-wrap">
-            <table className="ets-table ets-table--manager">
-              <thead>
-                <tr>
-                  <th>Checkpoint</th>
-                  <th title="Sponsorship received from senior leaders, 4 to 20">Received</th>
-                  <th title="Capacity to pass sponsorship on, 4 to 20">Capacity</th>
-                  <th>Manager load</th>
-                  <th>Support chain</th>
-                </tr>
-              </thead>
-              <tbody>
-                {checkpoints.map((c) => (
-                  <tr key={c.key}>
-                    <td>{c.shortLabel}</td>
-                    <td>{c.managerCohortWithheld ? 'withheld' : fmt(c.receivedAvg)}</td>
-                    <td>{c.managerCohortWithheld ? 'withheld' : fmt(c.capacityAvg)}</td>
-                    <td>
-                      <StackedBar parts={LOAD_BANDS.map(([name, color]) => ({ label: name, value: c.loadBands?.[name] || 0, color }))} />
-                    </td>
-                    <td>
-                      <StackedBar parts={CHAIN_STATES.map(([name, short, color]) => ({ label: short, value: c.chainStates?.[name] || 0, color }))} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ul className="ets-key">
-            {LOAD_BANDS.map(([name, color]) => (
-              <li key={name}><i style={{ background: color }} />{name}</li>
-            ))}
-          </ul>
-          <ul className="ets-key">
-            {CHAIN_STATES.map(([name, short, color]) => (
-              <li key={name}><i style={{ background: color }} />{short}</li>
-            ))}
-          </ul>
-          <p className="ets-note">
-            Received and capacity are out of 20 (14 is the line). Manager results stay organisation-wide: split by group, so few
-            managers would be in each that their answers could be identified.
-          </p>
-        </section>
+        <ManagerSupport checkpoints={checkpoints} />
 
         {/* Section 6 */}
         <section className="card ets-card">
