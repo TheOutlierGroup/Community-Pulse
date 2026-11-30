@@ -16,6 +16,20 @@ const LICENSE_TIER_OPTIONS = [
   { id: 'enterprise_unlimited', label: 'Enterprise (Unlimited)' },
 ];
 
+// A standalone client org only ever holds an Enterprise-family licence;
+// Practitioner is the licensee (reseller) tier and the backend refuses it
+// for clients.
+const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'practitioner');
+
+// Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js, used to
+// prefill the caps when a licence is being set up for the first time.
+const TIER_DEFAULTS = {
+  practitioner: { adminUserLimit: 5, assessmentsIncluded: 4, respondentCap: 50 },
+  enterprise_mid: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
+  enterprise_large: { adminUserLimit: 25, assessmentsIncluded: 40, respondentCap: 1000 },
+  enterprise_unlimited: { adminUserLimit: 100, assessmentsIncluded: 0, respondentCap: null },
+};
+
 const LICENSE_STATUS_OPTIONS = [
   { id: 'active', label: 'Active' },
   { id: 'suspended', label: 'Suspended' },
@@ -30,7 +44,13 @@ export default function LicenseConfigPanel({
   selfServiceView = false,
 }) {
   const { showToast } = useToast();
-  const [tier, setTier] = useState('practitioner');
+  const tierOptions = isPractitioner ? LICENSE_TIER_OPTIONS : CLIENT_TIER_OPTIONS;
+  // '' = no tier chosen yet. A client org never falls back to Practitioner:
+  // until an admin picks an Enterprise size, the select stays empty and
+  // saving is blocked.
+  const [tier, setTier] = useState(isPractitioner ? 'practitioner' : '');
+  const noLicenceYet = !licenseConfig;
+  const needsTierChoice = !isPractitioner && !tier;
   const [status, setStatus] = useState('active');
   const [adminUserLimit, setAdminUserLimit] = useState('5');
   const [assessmentsIncluded, setAssessmentsIncluded] = useState('0');
@@ -75,7 +95,9 @@ export default function LicenseConfigPanel({
     // being reflected back into state — normalize defensively so the
     // displayed tier always matches a real, known value.
     const incomingTier = licenseConfig?.licenseTier;
-    setTier(LICENSE_TIER_OPTIONS.some((opt) => opt.id === incomingTier) ? incomingTier : 'practitioner');
+    const options = isPractitioner ? LICENSE_TIER_OPTIONS : CLIENT_TIER_OPTIONS;
+    if (options.some((opt) => opt.id === incomingTier)) setTier(incomingTier);
+    else setTier(isPractitioner ? 'practitioner' : '');
     setStatus(licenseConfig?.status || 'active');
     setAdminUserLimit(String(licenseConfig?.adminUserLimit ?? 5));
     setAssessmentsIncluded(String(licenseConfig?.assessmentsIncluded ?? 0));
@@ -96,10 +118,26 @@ export default function LicenseConfigPanel({
     setExpiryIntro(overrides?.expiryWarning?.intro || '');
     setSupportEmail(licenseConfig?.supportEmail || '');
     setSupportUrl(licenseConfig?.supportUrl || '');
-  }, [licenseConfig]);
+  }, [licenseConfig, isPractitioner]);
+
+  function changeTier(nextTier) {
+    setTier(nextTier);
+    // First-time set-up: prefill the caps from the chosen tier so saving
+    // doesn't overwrite the tier's defaults with the panel's blank values.
+    if (noLicenceYet && TIER_DEFAULTS[nextTier]) {
+      const d = TIER_DEFAULTS[nextTier];
+      setAdminUserLimit(String(d.adminUserLimit));
+      setAssessmentsIncluded(String(d.assessmentsIncluded));
+      setRespondentCap(d.respondentCap == null ? '' : String(d.respondentCap));
+    }
+  }
 
   async function save(e) {
     e.preventDefault();
+    if (needsTierChoice) {
+      setError('Choose an Enterprise licence size before saving.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -189,6 +227,11 @@ export default function LicenseConfigPanel({
           portal access (Dashboard, Users, Tasks, Rhythm Engine) — the two are kept in sync automatically.</>
         )}
       </p>
+      {!isPractitioner && needsTierChoice && (
+        <p className="error" role="status" style={{ marginBottom: '0.75rem' }}>
+          No licence set. Choose an Enterprise licence size below and save to set this client up.
+        </p>
+      )}
       {error && <p className="error" style={{ marginBottom: '0.75rem' }}>{error}</p>}
       <div style={{ marginBottom: '1rem' }}>
         <div
@@ -231,8 +274,15 @@ export default function LicenseConfigPanel({
         <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
           <div className="field">
             <label htmlFor="lc-tier">Licence tier</label>
-            <select id="lc-tier" value={tier} onChange={(e) => setTier(e.target.value)} disabled={busy}>
-              {LICENSE_TIER_OPTIONS.map((opt) => (
+            <select
+              id="lc-tier"
+              value={tier}
+              onChange={(e) => changeTier(e.target.value)}
+              disabled={busy}
+              required
+            >
+              {needsTierChoice && <option value="" disabled>Choose a licence size…</option>}
+              {tierOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>{opt.label}</option>
               ))}
             </select>

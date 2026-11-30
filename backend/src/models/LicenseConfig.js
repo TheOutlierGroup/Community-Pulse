@@ -20,6 +20,49 @@ export function defaultsForTier(tier) {
   return TIER_DEFAULTS[tier] || TIER_DEFAULTS.practitioner;
 }
 
+// Practitioner is the licensee (reseller) tier. A standalone client org
+// runs Rhythm Engine on itself and must only ever hold an Enterprise-family
+// tier; defaulting it to Practitioner is what left new Rhythm Engine
+// clients showing the wrong licence until someone changed it by hand.
+export function defaultTierForOrgKind(kind) {
+  return kind === 'client' ? 'enterprise_mid' : 'practitioner';
+}
+
+export function tierAllowedForOrgKind(kind, tier) {
+  if (!LICENSE_TIERS.includes(tier)) return false;
+  if (kind === 'client') return tier !== 'practitioner';
+  return true;
+}
+
+/**
+ * Decides which tier (if any) a licence_config row should be created with
+ * when an admin saves the Licence panel. Returns { error } for a request
+ * that must be refused, otherwise { createTier } — null when a row already
+ * exists and nothing needs creating.
+ *
+ * A client org with no licence row yet must name its tier explicitly:
+ * there is no silent default, so the first save is always a deliberate
+ * choice of Enterprise size.
+ */
+export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTier }) {
+  const requested = requestedTier == null || requestedTier === ''
+    ? null
+    : String(requestedTier).trim();
+  if (requested != null && !LICENSE_TIERS.includes(requested)) {
+    return { error: `licenseTier must be one of: ${LICENSE_TIERS.join(', ')}` };
+  }
+  if (requested != null && !tierAllowedForOrgKind(orgKind, requested)) {
+    return {
+      error: 'A client organisation cannot hold a Practitioner licence. Choose an Enterprise licence size.',
+    };
+  }
+  if (hasExistingRow) return { createTier: null };
+  if (orgKind === 'client' && requested == null) {
+    return { error: 'Choose an Enterprise licence size for this client before saving its licence.' };
+  }
+  return { createTier: requested || defaultTierForOrgKind(orgKind) };
+}
+
 function publicRow(row) {
   if (!row) return null;
   return {
@@ -129,6 +172,8 @@ export async function publicForOrganization(organizationId) {
 
 export async function createDefaultForLicensee(organizationId, { tier = 'practitioner' } = {}) {
   if (!organizationId) return null;
+  // Callers that create a row for a client org must pass a tier (see
+  // defaultTierForOrgKind); the 'practitioner' fallback is for licensees.
   const defaults = defaultsForTier(tier);
   const { rows } = await query(
     `INSERT INTO licence_config (

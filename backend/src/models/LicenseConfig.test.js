@@ -116,3 +116,65 @@ test('assessmentsRemaining respects unlimited and capped tiers', () => {
     0
   );
 });
+
+// A tester created a client, switched Rhythm Engine on, and the licence
+// came up as Practitioner. Practitioner is the licensee tier only; a
+// client org must never land on it silently.
+import {
+  defaultTierForOrgKind,
+  tierAllowedForOrgKind,
+  resolveLicenceTierForSave,
+} from './LicenseConfig.js';
+
+test('defaultTierForOrgKind never gives a client org Practitioner', () => {
+  assert.equal(defaultTierForOrgKind('client'), 'enterprise_mid');
+  assert.equal(defaultTierForOrgKind('licensee'), 'practitioner');
+});
+
+test('tierAllowedForOrgKind refuses Practitioner for clients only', () => {
+  assert.equal(tierAllowedForOrgKind('client', 'practitioner'), false);
+  assert.equal(tierAllowedForOrgKind('client', 'enterprise_mid'), true);
+  assert.equal(tierAllowedForOrgKind('client', 'enterprise_unlimited'), true);
+  assert.equal(tierAllowedForOrgKind('licensee', 'practitioner'), true);
+  assert.equal(tierAllowedForOrgKind('client', 'bogus'), false);
+});
+
+test('first licence save for a client with no row requires an explicit tier', () => {
+  const r = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: undefined });
+  assert.match(r.error, /Choose an Enterprise licence size/);
+  assert.equal(r.createTier, undefined);
+  const blank = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: '' });
+  assert.ok(blank.error);
+});
+
+test('first licence save for a client creates the row at the chosen Enterprise tier', () => {
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: 'enterprise_large' }),
+    { createTier: 'enterprise_large' }
+  );
+});
+
+test('a client licence can never be saved as Practitioner, new row or existing', () => {
+  for (const hasExistingRow of [false, true]) {
+    const r = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow, requestedTier: 'practitioner' });
+    assert.match(r.error, /cannot hold a Practitioner licence/);
+  }
+});
+
+test('licensee orgs keep their Practitioner default', () => {
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'licensee', hasExistingRow: false, requestedTier: undefined }),
+    { createTier: 'practitioner' }
+  );
+});
+
+test('existing rows need no creation and unknown tiers are rejected', () => {
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, requestedTier: undefined }),
+    { createTier: null }
+  );
+  assert.match(
+    resolveLicenceTierForSave({ orgKind: 'licensee', hasExistingRow: true, requestedTier: 'gold' }).error,
+    /licenseTier must be one of/
+  );
+});
