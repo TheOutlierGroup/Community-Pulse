@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import api from '../../services/api.js';
 import { CLIENT_SERVICE_LICENSEE, CLIENT_SERVICE_PULSE } from '../../utils/clientServices.js';
+import { ServiceCatalogNotice, useServiceCatalog } from '../shared/ServiceCatalogStatus.jsx';
 
 const BLANK_FIELDS = {
   name: '',
@@ -32,7 +33,11 @@ export default function NewClientModal({
   helperText = null,
   initialValues = null,
 }) {
-  const [serviceCatalog, setServiceCatalog] = useState([]);
+  // Loaded each time the form opens. Failures are kept (not flattened to an
+  // empty list) so the Services field can say how to continue instead of
+  // disappearing, e.g. when the admin's MFA verification has lapsed.
+  const catalog = useServiceCatalog({ enabled: open });
+  const serviceCatalog = catalog.services.filter((s) => s.id !== CLIENT_SERVICE_LICENSEE);
   const [fields, setFields] = useState(BLANK_FIELDS);
   const [sendWelcomeEmail, setSendWelcomeEmail] = useState(false);
   const [enableLogin, setEnableLogin] = useState(true);
@@ -64,14 +69,6 @@ export default function NewClientModal({
     setServicesOpen(false);
     setRhythmEngineMode(null);
     setEnterpriseLicenceTier('enterprise_mid');
-    (async () => {
-      try {
-        const { data } = await api.get('/api/platform/service-catalog');
-        setServiceCatalog((data.services || []).filter((s) => s.id !== CLIENT_SERVICE_LICENSEE));
-      } catch {
-        setServiceCatalog([]);
-      }
-    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -271,37 +268,52 @@ export default function NewClientModal({
               </label>
             </div>
           ) : null}
-          {serviceCatalog.length > 0 && (
-            <div className="field" ref={servicesRef} style={{ position: 'relative' }}>
-              <label htmlFor="ncm-services-trigger">Services (optional — more can be enabled later in Settings)</label>
-              <button
-                id="ncm-services-trigger"
-                type="button"
-                className="platform-select-trigger"
+          <div className="field" ref={servicesRef} style={{ position: 'relative' }}>
+            <label htmlFor={catalog.status === 'ready' && serviceCatalog.length > 0 ? 'ncm-services-trigger' : undefined}>
+              Services (optional — more can be enabled later in Settings)
+            </label>
+            {catalog.status !== 'ready' ? (
+              <ServiceCatalogNotice
+                status={catalog.status}
+                error={catalog.error}
+                onRetry={catalog.reload}
                 disabled={busy}
-                onClick={() => setServicesOpen((v) => !v)}
-                aria-expanded={servicesOpen}
-              >
-                <span>{serviceSummary(fields.serviceIds, serviceCatalog)}</span>
-                <ChevronDown size={16} strokeWidth={2} aria-hidden />
-              </button>
-              {servicesOpen && (
-                <div className="platform-select-panel" role="listbox" aria-multiselectable="true">
-                  {serviceCatalog.map((service) => (
-                    <label key={service.id} className="platform-select-option">
-                      <input
-                        type="checkbox"
-                        checked={fields.serviceIds.includes(service.id)}
-                        disabled={busy}
-                        onChange={() => toggleService(service.id)}
-                      />
-                      {service.name}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+              />
+            ) : serviceCatalog.length === 0 ? (
+              <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
+                No services have been defined yet. Add them in Settings → Service catalog.
+              </p>
+            ) : (
+              <>
+                <button
+                  id="ncm-services-trigger"
+                  type="button"
+                  className="platform-select-trigger"
+                  disabled={busy}
+                  onClick={() => setServicesOpen((v) => !v)}
+                  aria-expanded={servicesOpen}
+                >
+                  <span>{serviceSummary(fields.serviceIds, serviceCatalog)}</span>
+                  <ChevronDown size={16} strokeWidth={2} aria-hidden />
+                </button>
+                {servicesOpen && (
+                  <div className="platform-select-panel" role="listbox" aria-multiselectable="true">
+                    {serviceCatalog.map((service) => (
+                      <label key={service.id} className="platform-select-option">
+                        <input
+                          type="checkbox"
+                          checked={fields.serviceIds.includes(service.id)}
+                          disabled={busy}
+                          onChange={() => toggleService(service.id)}
+                        />
+                        {service.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           {needsRhythmEngineModeChoice ? (
             <div className="field" style={{ background: 'var(--surface2)', borderRadius: 10, padding: '0.85rem 1rem' }}>
               <p style={{ margin: '0 0 0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>

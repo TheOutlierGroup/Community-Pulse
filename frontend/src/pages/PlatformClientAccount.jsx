@@ -4,6 +4,7 @@ import api from '../services/api.js';
 import { useAuth } from '../components/shared/Auth.jsx';
 import { useToast } from '../components/shared/ToastProvider.jsx';
 import ModalDialog from '../components/shared/ModalDialog.jsx';
+import { ServiceCatalogNotice, useServiceCatalog } from '../components/shared/ServiceCatalogStatus.jsx';
 import PlatformClientHeader from './PlatformClientHeader.jsx';
 import { Building2, Sparkles, Trash2 } from 'lucide-react';
 import LicenseConfigPanel from '../components/platform/LicenseConfigPanel.jsx';
@@ -74,7 +75,14 @@ export default function PlatformClientAccount() {
   );
   const [relationshipStatus, setRelationshipStatus] = useState(() => normalizeRelationshipStatus(org.relationship_status));
   const [address, setAddress] = useState(() => readCompanyAddress(org.settings));
-  const [serviceCatalog, setServiceCatalog] = useState([]);
+  const {
+    services: serviceCatalog,
+    status: serviceCatalogStatus,
+    error: serviceCatalogError,
+    reload: reloadServiceCatalog,
+  } = useServiceCatalog();
+  const [confirmServicesOpen, setConfirmServicesOpen] = useState(false);
+  const [servicesError, setServicesError] = useState('');
   const [selectedServices, setSelectedServices] = useState(() =>
     normalizeServices(org.settings).filter((id) => id !== CLIENT_SERVICE_LICENSEE)
   );
@@ -93,21 +101,6 @@ export default function PlatformClientAccount() {
     setOtherServiceDisplayValue('');
     setClientPortalTier(org.settings?.clientPortalTier === 'enterprise' ? 'enterprise' : 'standard');
   }, [org.name, org.client_status, org.relationship_status, org.settings]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get('/api/platform/service-catalog');
-        if (!cancelled) setServiceCatalog(Array.isArray(data.services) ? data.services : []);
-      } catch {
-        if (!cancelled) setServiceCatalog([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function saveOrgName(e) {
     e.preventDefault();
@@ -143,23 +136,40 @@ export default function PlatformClientAccount() {
     }
   }
 
-  async function saveServices(e) {
+  // Asked in an in-app dialog rather than window.confirm: the browser
+  // prompt is easy to miss, can be suppressed by the browser ("prevent this
+  // page from creating additional dialogs"), and then silently cancels the
+  // save with nothing on screen to explain why.
+  function requestSaveServices(e) {
     e.preventDefault();
-    if (!confirm('Save changes to this client’s services?')) return;
+    setServicesError('');
+    setConfirmServicesOpen(true);
+  }
+
+  async function saveServices() {
     setBusy(true);
     setError('');
+    setServicesError('');
     try {
       await api.patch(`/api/platform/organizations/${orgId}`, {
         settings: { services: selectedServices },
       });
+      setConfirmServicesOpen(false);
       await refreshOrg();
       showToast('Services saved.', { variant: 'success' });
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not save services.');
+      setServicesError(err.response?.data?.error || 'Could not save services.');
     } finally {
       setBusy(false);
     }
   }
+
+  function serviceName(id) {
+    return serviceCatalog.find((service) => service.id === id)?.name || id;
+  }
+  const savedServices = normalizeServices(org.settings).filter((id) => id !== CLIENT_SERVICE_LICENSEE);
+  const servicesTurningOn = selectedServices.filter((id) => !savedServices.includes(id));
+  const servicesTurningOff = savedServices.filter((id) => !selectedServices.includes(id));
 
   async function saveClientPortalTier(e) {
     e.preventDefault();
@@ -401,13 +411,20 @@ export default function PlatformClientAccount() {
             </form>
           )}
 
-          <form onSubmit={saveServices} style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+          <form onSubmit={requestSaveServices} style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
             <h2 className="platform-client-dashboard__h2">Services</h2>
             <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
               Select the services enabled for this client.
             </p>
             <div style={{ display: 'grid', gap: '0.45rem' }}>
-              {(() => {
+              {serviceCatalogStatus !== 'ready' ? (
+                <ServiceCatalogNotice
+                  status={serviceCatalogStatus}
+                  error={serviceCatalogError}
+                  onRetry={reloadServiceCatalog}
+                  disabled={busy}
+                />
+              ) : (() => {
                 // Rhythm Engine Licensee only ever takes effect at company
                 // creation time (it flips a new org into a licensee tenant).
                 // An existing client's kind can't change here, so offering
@@ -446,9 +463,17 @@ export default function PlatformClientAccount() {
                 />
               </div>
             ) : null}
-            <button type="submit" className="btn btn-ghost" disabled={busy} style={{ marginTop: '0.9rem' }}>
+            <button
+              type="submit"
+              className="btn btn-ghost"
+              disabled={busy || serviceCatalogStatus !== 'ready'}
+              style={{ marginTop: '0.9rem' }}
+            >
               Save services
             </button>
+            {servicesError && !confirmServicesOpen ? (
+              <p className="error" role="alert" style={{ margin: '0.6rem 0 0' }}>{servicesError}</p>
+            ) : null}
           </form>
 
         </div>
@@ -600,6 +625,43 @@ export default function PlatformClientAccount() {
         </button>
       </div>
       )}
+
+      <ModalDialog
+        open={confirmServicesOpen}
+        title="Save services?"
+        titleId="save-services-modal-title"
+        onClose={() => {
+          if (!busy) setConfirmServicesOpen(false);
+        }}
+        dialogClassName=""
+      >
+        <div style={{ padding: '1rem 1.25rem' }}>
+          <p style={{ margin: '0 0 0.75rem' }}>
+            Update the services enabled for <strong>{org.name}</strong>.
+          </p>
+          {servicesTurningOn.length === 0 && servicesTurningOff.length === 0 ? (
+            <p className="muted" style={{ margin: '0 0 0.75rem' }}>No changes from what is saved now.</p>
+          ) : (
+            <ul style={{ margin: '0 0 0.75rem', paddingLeft: '1.2rem' }}>
+              {servicesTurningOn.length > 0 ? (
+                <li>Turn on: {servicesTurningOn.map(serviceName).join(', ')}</li>
+              ) : null}
+              {servicesTurningOff.length > 0 ? (
+                <li>Turn off: {servicesTurningOff.map(serviceName).join(', ')}</li>
+              ) : null}
+            </ul>
+          )}
+          {servicesError ? <p className="error" role="alert" style={{ margin: '0 0 0.75rem' }}>{servicesError}</p> : null}
+          <div className="btn-row" style={{ marginTop: '1rem' }}>
+            <button type="button" className="btn btn-primary" onClick={saveServices} disabled={busy} autoFocus>
+              {busy ? 'Saving…' : 'Save services'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmServicesOpen(false)} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       <ModalDialog
         open={showDeleteConfirm}
