@@ -1567,3 +1567,341 @@ body.event-themed .sidebar-nav-link--active {
   font-size: 0.78rem;
   color: var(--muted);
 }
+
+/* ── Event mode Trend summary ───────────────────────────────────────── */
+
+.ets {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ets-filter {
+  padding: 0.75rem 1rem;
+}
+
+.ets-filter__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.ets-filter__label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--brand-secondary-text, var(--muted));
+}
+
+.ets-filter__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.ets-filter__select select {
+  font: inherit;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.ets-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface2);
+}
+
+.ets-seg__btn {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.35rem 0.8rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ets-seg__btn.is-on {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.ets-card {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.ets-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ets-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--brand-text, var(--text));
+}
+
+.ets-sub,
+.ets-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.ets-note--foot {
+  text-align: center;
+}
+
+.ets-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.ets-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .ets-split,
+  .ets-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Quadrant map */
+.ets-quad {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.ets-quad__zone {
+  fill: rgba(var(--accent-rgb), 0.07);
+}
+
+.ets-quad__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.ets-quad__threshold {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.5;
+}
+
+.ets-quad__tick {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ets-quad__corner {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ets-quad__axis {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ets-quad__path {
+  transition: opacity 0.15s ease;
+}
+
+.ets-quad__path.is-dim {
+  opacity: 0.18;
+}
+
+.ets-quad__line {
+  fill: none;
+  stroke: var(--brand-text, #3f3f46);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  opacity: 0.6;
+}
+
+.ets-quad__path.is-active .ets-quad__line {
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.ets-quad__dot {
+  fill: var(--accent, #3f3f46);
+  stroke: var(--surface, #ffffff);
+  stroke-width: 2;
+}
+
+.ets-quad__dot.is-latest {
+  stroke: var(--brand-secondary, var(--accent));
+  stroke-width: 2.5;
+}
+
+.ets-quad__label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--surface, #ffffff);
+  stroke-width: 3px;
+}
+
+.ets-quad__hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+/* Tables and matrices */
+.ets-table,
+.ets-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ets-table th,
+.ets-matrix th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand-secondary-text, var(--muted));
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: bottom;
+}
+
+.ets-table td,
+.ets-matrix td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.ets-table tr.is-focus td {
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.ets-table--manager td:nth-child(4),
+.ets-table--manager td:nth-child(5) {
+  min-width: 150px;
+}
+
+.ets-matrix th:not(:first-child),
+.ets-matrix td:not(:first-child) {
+  text-align: center;
+}
+
+.ets-matrix__dim {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+  white-space: normal;
+  max-width: 7rem;
+  margin: 0 auto;
+}
+
+.ets-matrix__id {
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 0.2rem;
+}
+
+/* One-hue sequential scale, light (weaker) to dark (stronger). */
+.ets-heat {
+  font-weight: 700;
+  border: 2px solid var(--surface, #ffffff);
+  border-radius: 6px;
+}
+
+.ets-heat--h1 { background: #eef5ef; color: #1f2a20; }
+.ets-heat--h2 { background: #cfe5d3; color: #1f2a20; }
+.ets-heat--h3 { background: #9fcba8; color: #1f2a20; }
+.ets-heat--h4 { background: #4f9a62; color: #ffffff; }
+.ets-heat--h5 { background: #1e6b37; color: #ffffff; }
+.ets-heat--none { color: var(--muted); font-weight: 500; }
+
+.ets-change {
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ets-change--up { color: #1e6b37; }
+.ets-change--down { color: #b42318; }
+.ets-change--flat { color: var(--muted); }
+
+.ets-stack {
+  display: flex;
+  gap: 2px;
+  height: 20px;
+  border-radius: 4px;
+  overflow: hidden;
+  min-width: 140px;
+}
+
+.ets-stack span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.ets-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.ets-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ets-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}

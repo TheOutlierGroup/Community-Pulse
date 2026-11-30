@@ -55,6 +55,7 @@ import {
   normalizeInviteSubject,
 } from '../../services/email.js';
 import { sendOrganizationInvite, orgInviteExpiryDate } from '../../services/orgInvite.js';
+import { buildGroupBreakdown } from '../../services/groupBreakdown.js';
 import {
   minimumForStageRows,
   minimumToPromise,
@@ -4621,6 +4622,16 @@ export function registerPlatformOrgRoutes(router) {
         teamSuppressedManagerCount,
       },
       byManager,
+      // Business-level comparison (Event mode Trend summary): per group at
+      // every level, staff responses only, withheld below the floor.
+      groupBreakdown: buildGroupBreakdown({
+        completedRows,
+        managers: managerOptions,
+        levelLabels: normalizedGroupLevelLabelsFromSettings(org.settings),
+        scoreRow: responseScoresOutOf40,
+        quadrantFor: quadrantLabel,
+        minSampleSize,
+      }),
       sponsorshipAnalysis,
       perceptionGapAnalysis,
       scoreCardSignals,
