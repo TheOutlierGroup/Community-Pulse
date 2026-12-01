@@ -1,20 +1,47 @@
 import { query } from '../config/database.js';
 
-export const LICENSE_TIERS = [
-  'practitioner',
-  'enterprise_mid',
-  'enterprise_large',
-  'enterprise_unlimited',
-];
+// 'guided' is a platform-run (Guided) client's licence: same default
+// limits as Enterprise, but it keeps the client on the restricted Guided
+// portal instead of Enterprise self-service.
+export const LICENSE_TIERS = ['practitioner', 'enterprise', 'guided'];
+
+// Retired Enterprise sizes. Migration 090 folds every stored row into
+// 'enterprise'; this list only lets older audit history (field reverts)
+// map onto the single tier instead of failing validation.
+export const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited'];
 
 export const LICENSE_STATUSES = ['active', 'suspended', 'expired'];
 
+// Standard limits a new licence starts with. They are defaults, not
+// ceilings: a platform admin can raise (or lower) any of them per licence
+// in the Licence panel. Guided matches Enterprise; Practitioner is double.
+const ENTERPRISE_DEFAULTS = { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 };
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 5, assessmentsIncluded: 4, respondentCap: 50 },
-  enterprise_mid: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
-  enterprise_large: { adminUserLimit: 25, assessmentsIncluded: 40, respondentCap: 1000 },
-  enterprise_unlimited: { adminUserLimit: 100, assessmentsIncluded: 0, respondentCap: null },
+  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
+  enterprise: ENTERPRISE_DEFAULTS,
+  guided: { ...ENTERPRISE_DEFAULTS },
 };
+
+export const LICENCE_TYPE_LOCKED_ERROR =
+  'The licence type is set when the licence is created and cannot be changed.';
+
+/**
+ * Portal access a client's licence type fixes it to: an Enterprise licence
+ * means Enterprise self-service, a Guided licence the Guided portal. null
+ * when the licence doesn't govern portal access (no row, Practitioner).
+ */
+export function portalTierForLicenceTier(tier) {
+  const t = normaliseLicenceTier(tier);
+  if (t === 'enterprise') return 'enterprise';
+  if (t === 'guided') return 'standard';
+  return null;
+}
+
+export function normaliseLicenceTier(tier) {
+  if (tier == null) return tier;
+  const t = String(tier).trim();
+  return LEGACY_ENTERPRISE_TIERS.includes(t) ? 'enterprise' : t;
+}
 
 export function defaultsForTier(tier) {
   return TIER_DEFAULTS[tier] || TIER_DEFAULTS.practitioner;
@@ -24,11 +51,16 @@ export function defaultsForTier(tier) {
 // runs Rhythm Engine on itself and must only ever hold an Enterprise-family
 // tier; defaulting it to Practitioner is what left new Rhythm Engine
 // clients showing the wrong licence until someone changed it by hand.
-export function defaultTierForOrgKind(kind) {
-  return kind === 'client' ? 'enterprise_mid' : 'practitioner';
+// A client on the Guided portal (anything but Enterprise portal access)
+// defaults to the Guided licence so restoring a row never upgrades its
+// portal access.
+export function defaultTierForOrgKind(kind, { portalTier } = {}) {
+  if (kind !== 'client') return 'practitioner';
+  return portalTier === 'enterprise' ? 'enterprise' : 'guided';
 }
 
-export function tierAllowedForOrgKind(kind, tier) {
+export function tierAllowedForOrgKind(kind, rawTier) {
+  const tier = normaliseLicenceTier(rawTier);
   if (!LICENSE_TIERS.includes(tier)) return false;
   if (kind === 'client') return tier !== 'practitioner';
   return true;
@@ -40,25 +72,36 @@ export function tierAllowedForOrgKind(kind, tier) {
  * that must be refused, otherwise { createTier } — null when a row already
  * exists and nothing needs creating.
  *
+ * The tier is chosen once, when the licence row is created, and is fixed
+ * from then on.
+ *
  * A client org with no licence row yet must name its tier explicitly:
  * there is no silent default, so the first save is always a deliberate
- * choice of Enterprise size.
+ * choice of Guided or Enterprise.
  */
-export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTier }) {
+export function resolveLicenceTierForSave({ orgKind, hasExistingRow, existingTier = null, requestedTier }) {
   const requested = requestedTier == null || requestedTier === ''
     ? null
-    : String(requestedTier).trim();
+    : normaliseLicenceTier(requestedTier);
   if (requested != null && !LICENSE_TIERS.includes(requested)) {
     return { error: `licenseTier must be one of: ${LICENSE_TIERS.join(', ')}` };
   }
   if (requested != null && !tierAllowedForOrgKind(orgKind, requested)) {
     return {
-      error: 'A client organisation cannot hold a Practitioner licence. Choose an Enterprise licence size.',
+      error: 'A client organisation cannot hold a Practitioner licence. Choose a Guided or Enterprise licence.',
     };
   }
-  if (hasExistingRow) return { createTier: null };
+  // The licence type is fixed once the licence exists. Re-sending the
+  // same tier is harmless (the panel sends the full form); anything else
+  // is refused.
+  if (hasExistingRow) {
+    if (requested != null && existingTier != null && requested !== normaliseLicenceTier(existingTier)) {
+      return { error: LICENCE_TYPE_LOCKED_ERROR };
+    }
+    return { createTier: null };
+  }
   if (orgKind === 'client' && requested == null) {
-    return { error: 'Choose an Enterprise licence size for this client before saving its licence.' };
+    return { error: 'Choose a Guided or Enterprise licence for this client before saving its licence.' };
   }
   return { createTier: requested || defaultTierForOrgKind(orgKind) };
 }
@@ -261,8 +304,9 @@ export async function incrementAssessmentsConsumed(organizationId, by = 1) {
 }
 
 export function isUnlimitedAssessments(row) {
-  // assessments_included = 0 is the encoded "unlimited" marker, used by
-  // enterprise_unlimited tier and any legacy row that hasn't been sized.
+  // assessments_included = 0 is the encoded "unlimited" marker. No tier
+  // starts unlimited any more, but an admin can still set it per licence
+  // and rows from the retired enterprise_unlimited tier keep it.
   return !row || row.assessments_included == null || row.assessments_included === 0;
 }
 

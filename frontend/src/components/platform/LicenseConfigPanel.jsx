@@ -11,23 +11,25 @@ function defaultReconciliationMonth() {
 
 const LICENSE_TIER_OPTIONS = [
   { id: 'practitioner', label: 'Practitioner' },
-  { id: 'enterprise_mid', label: 'Enterprise (Mid)' },
-  { id: 'enterprise_large', label: 'Enterprise (Large)' },
-  { id: 'enterprise_unlimited', label: 'Enterprise (Unlimited)' },
+  { id: 'enterprise', label: 'Enterprise' },
+  { id: 'guided', label: 'Guided' },
 ];
 
-// A standalone client org only ever holds an Enterprise-family licence;
+// Retired Enterprise sizes, folded into 'enterprise' by migration 090.
+const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited'];
+
+// A standalone client org holds a Guided or Enterprise licence;
 // Practitioner is the licensee (reseller) tier and the backend refuses it
 // for clients.
 const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'practitioner');
 
 // Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js, used to
 // prefill the caps when a licence is being set up for the first time.
+// They are defaults only; any cap can be raised per licence.
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 5, assessmentsIncluded: 4, respondentCap: 50 },
-  enterprise_mid: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
-  enterprise_large: { adminUserLimit: 25, assessmentsIncluded: 40, respondentCap: 1000 },
-  enterprise_unlimited: { adminUserLimit: 100, assessmentsIncluded: 0, respondentCap: null },
+  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
+  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
+  guided: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
 };
 
 const LICENSE_STATUS_OPTIONS = [
@@ -94,7 +96,8 @@ export default function LicenseConfigPanel({
     // renders showing the first option ("Practitioner") without that ever
     // being reflected back into state — normalize defensively so the
     // displayed tier always matches a real, known value.
-    const incomingTier = licenseConfig?.licenseTier;
+    const rawTier = licenseConfig?.licenseTier;
+    const incomingTier = LEGACY_ENTERPRISE_TIERS.includes(rawTier) ? 'enterprise' : rawTier;
     const options = isPractitioner ? LICENSE_TIER_OPTIONS : CLIENT_TIER_OPTIONS;
     if (options.some((opt) => opt.id === incomingTier)) setTier(incomingTier);
     else setTier(isPractitioner ? 'practitioner' : '');
@@ -135,14 +138,15 @@ export default function LicenseConfigPanel({
   async function save(e) {
     e.preventDefault();
     if (needsTierChoice) {
-      setError('Choose an Enterprise licence size before saving.');
+      setError('Choose a Guided or Enterprise licence before saving.');
       return;
     }
     setBusy(true);
     setError('');
     try {
       const payload = {
-        licenseTier: tier,
+        // Licence type is fixed once the licence exists; only sent on setup.
+        ...(noLicenceYet ? { licenseTier: tier } : {}),
         status,
         adminUserLimit: Number.parseInt(adminUserLimit, 10),
         assessmentsIncluded: Number.parseInt(assessmentsIncluded, 10),
@@ -220,16 +224,17 @@ export default function LicenseConfigPanel({
         Licence
       </h2>
       <p className="muted" style={{ marginTop: '-0.25rem' }}>
-        Commercial guardrails for this {isPractitioner ? 'Rhythm Engine Practitioner' : 'Enterprise Rhythm Engine client'}.
+        Commercial guardrails for this {isPractitioner ? 'Rhythm Engine Practitioner' : 'Rhythm Engine client'}.
         Only Outlier platform admins can edit these.
         {!isPractitioner && (
           <> An Enterprise licence tier also gives this client&rsquo;s own admins/employees self-service
-          portal access (Dashboard, Users, Tasks, Rhythm Engine) — the two are kept in sync automatically.</>
+          portal access (Dashboard, Users, Tasks, Rhythm Engine); a Guided licence keeps them on the restricted
+          Guided dashboard. The licence type is fixed once set; only the limits can be adjusted.</>
         )}
       </p>
       {!isPractitioner && needsTierChoice && (
         <p className="error" role="status" style={{ marginBottom: '0.75rem' }}>
-          No licence set. Choose an Enterprise licence size below and save to set this client up.
+          No licence set. Choose a Guided or Enterprise licence below and save to set this client up.
         </p>
       )}
       {error && <p className="error" style={{ marginBottom: '0.75rem' }}>{error}</p>}
@@ -278,14 +283,19 @@ export default function LicenseConfigPanel({
               id="lc-tier"
               value={tier}
               onChange={(e) => changeTier(e.target.value)}
-              disabled={busy}
+              disabled={busy || !noLicenceYet}
               required
             >
-              {needsTierChoice && <option value="" disabled>Choose a licence size…</option>}
+              {needsTierChoice && <option value="" disabled>Choose a licence…</option>}
               {tierOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>{opt.label}</option>
               ))}
             </select>
+            {!noLicenceYet && (
+              <p className="muted" style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}>
+                Set when the licence was created and cannot be changed.
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor="lc-status">Status</label>

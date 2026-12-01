@@ -200,8 +200,8 @@ export function organizationHasService(rawSettings, serviceId) {
 
 // Self-service CRM portal access tier for a client organization. This is
 // deliberately a separate axis from LicenseConfig's `licenseTier` (a
-// commercial Rhythm Engine billing/quota tier: practitioner/enterprise_mid/
-// enterprise_large/enterprise_unlimited, stored in licence_config) — this
+// commercial Rhythm Engine billing/quota tier: practitioner/enterprise/guided,
+// stored in licence_config) — this
 // one only controls whether a client's own users get self-service access
 // to the Dashboard/Users/Tasks/Rhythm Engine workspace nav, stored on
 // organizations.settings like `services`/`pulseEnabled`.

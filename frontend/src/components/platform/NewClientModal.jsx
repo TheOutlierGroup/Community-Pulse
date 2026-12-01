@@ -52,12 +52,6 @@ export default function NewClientModal({
   // Enterprise client with its own licence, or (accounts that can create
   // Practitioners only) a Practitioner (licensee) shell.
   const [rhythmEngineMode, setRhythmEngineMode] = useState(null);
-  // Only relevant when rhythmEngineMode === 'enterprise' — which specific
-  // Enterprise licence size to provision. Previously this was silently
-  // hardcoded server-side to 'enterprise_mid' regardless of intent, so the
-  // Licence panel could show a tier that didn't match what was actually
-  // meant at creation time.
-  const [enterpriseLicenceTier, setEnterpriseLicenceTier] = useState('enterprise_mid');
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +62,6 @@ export default function NewClientModal({
     setError('');
     setServicesOpen(false);
     setRhythmEngineMode(null);
-    setEnterpriseLicenceTier('enterprise_mid');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -135,7 +128,6 @@ export default function NewClientModal({
       if (serviceIds.length) fd.append('clientServiceIds', JSON.stringify(serviceIds));
       if (needsRhythmEngineModeChoice && rhythmEngineMode === 'enterprise') {
         fd.append('enterpriseLicence', 'true');
-        fd.append('enterpriseLicenceTier', enterpriseLicenceTier);
       }
       if (logo) fd.append('logo', logo);
       const { data } = await api.post('/api/platform/organizations', fd);
@@ -350,13 +342,15 @@ export default function NewClientModal({
               {rhythmEngineMode === 'guided' ? (
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Outlier runs Rhythm Engine directly for this client — screen-share or screenshot only.
-                  They get a simple, restricted dashboard to view their own assessments.
+                  They get a simple, restricted dashboard to view their own assessments. Guided licence
+                  starts at 10 admin users, 12 assessments and 250 respondents per assessment The licence type can&rsquo;t be changed later; an Outlier admin can adjust the limits.
                 </p>
               ) : null}
               {rhythmEngineMode === 'enterprise' ? (
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Runs Rhythm Engine directly on itself, with its own contract, assessment quota, and
-                  self-service workspace.
+                  self-service workspace. Enterprise licence starts at 10 admin users, 12 assessments
+                  and 250 respondents per assessment The licence type can&rsquo;t be changed later; an Outlier admin can adjust the limits.
                 </p>
               ) : null}
               {rhythmEngineMode === 'practitioner' ? (
@@ -364,24 +358,6 @@ export default function NewClientModal({
                   Resells or administers Rhythm Engine to its own downstream clients and holds the licence
                   there.
                 </p>
-              ) : null}
-              {rhythmEngineMode === 'enterprise' ? (
-                <div className="field" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-                  <label htmlFor="ncm-enterprise-tier">Enterprise licence size</label>
-                  <select
-                    id="ncm-enterprise-tier"
-                    value={enterpriseLicenceTier}
-                    onChange={(e) => setEnterpriseLicenceTier(e.target.value)}
-                    disabled={busy}
-                  >
-                    <option value="enterprise_mid">Enterprise (Mid)</option>
-                    <option value="enterprise_large">Enterprise (Large)</option>
-                    <option value="enterprise_unlimited">Enterprise (Unlimited)</option>
-                  </select>
-                  <p className="muted" style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}>
-                    Sets the initial licence tier. Adjustable later in Settings.
-                  </p>
-                </div>
               ) : null}
             </div>
           ) : null}

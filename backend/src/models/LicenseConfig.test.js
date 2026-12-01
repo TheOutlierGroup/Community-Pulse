@@ -10,13 +10,8 @@ import {
   publicLicenseConfig,
 } from './LicenseConfig.js';
 
-test('LICENSE_TIERS exposes the four supported tiers', () => {
-  assert.deepEqual(LICENSE_TIERS, [
-    'practitioner',
-    'enterprise_mid',
-    'enterprise_large',
-    'enterprise_unlimited',
-  ]);
+test('LICENSE_TIERS exposes Practitioner, Enterprise and Guided', () => {
+  assert.deepEqual(LICENSE_TIERS, ['practitioner', 'enterprise', 'guided']);
 });
 
 test('LICENSE_STATUSES exposes the supported statuses', () => {
@@ -24,13 +19,19 @@ test('LICENSE_STATUSES exposes the supported statuses', () => {
 });
 
 test('defaultsForTier returns sensible defaults per tier', () => {
-  assert.deepEqual(defaultsForTier('practitioner'), {
-    adminUserLimit: 5,
-    assessmentsIncluded: 4,
-    respondentCap: 50,
+  assert.deepEqual(defaultsForTier('enterprise'), {
+    adminUserLimit: 10,
+    assessmentsIncluded: 12,
+    respondentCap: 250,
   });
-  assert.equal(defaultsForTier('enterprise_unlimited').adminUserLimit, 100);
-  assert.equal(defaultsForTier('something-unknown').adminUserLimit, 5);
+  // Guided matches Enterprise; Practitioner is double Enterprise.
+  assert.deepEqual(defaultsForTier('guided'), defaultsForTier('enterprise'));
+  assert.deepEqual(defaultsForTier('practitioner'), {
+    adminUserLimit: 20,
+    assessmentsIncluded: 24,
+    respondentCap: 500,
+  });
+  assert.equal(defaultsForTier('something-unknown').adminUserLimit, 20);
 });
 
 test('isLicenseActive treats missing rows as active and respects status/contract end', () => {
@@ -47,7 +48,7 @@ test('isLicenseActive treats missing rows as active and respects status/contract
 test('publicLicenseConfig serialises the row to camelCase', () => {
   const row = {
     organization_id: 'org-1',
-    licence_tier: 'enterprise_mid',
+    licence_tier: 'enterprise',
     status: 'active',
     contract_start: '2026-01-01T00:00:00.000Z',
     contract_end: '2027-01-01T00:00:00.000Z',
@@ -63,7 +64,7 @@ test('publicLicenseConfig serialises the row to camelCase', () => {
   };
   assert.deepEqual(publicLicenseConfig(row), {
     organizationId: 'org-1',
-    licenseTier: 'enterprise_mid',
+    licenseTier: 'enterprise',
     status: 'active',
     contractStart: '2026-01-01T00:00:00.000Z',
     contractEnd: '2027-01-01T00:00:00.000Z',
@@ -127,13 +128,17 @@ import {
 } from './LicenseConfig.js';
 
 test('defaultTierForOrgKind never gives a client org Practitioner', () => {
-  assert.equal(defaultTierForOrgKind('client'), 'enterprise_mid');
+  assert.equal(defaultTierForOrgKind('client'), 'guided');
+  assert.equal(defaultTierForOrgKind('client', { portalTier: 'standard' }), 'guided');
+  assert.equal(defaultTierForOrgKind('client', { portalTier: 'enterprise' }), 'enterprise');
   assert.equal(defaultTierForOrgKind('licensee'), 'practitioner');
 });
 
 test('tierAllowedForOrgKind refuses Practitioner for clients only', () => {
   assert.equal(tierAllowedForOrgKind('client', 'practitioner'), false);
-  assert.equal(tierAllowedForOrgKind('client', 'enterprise_mid'), true);
+  assert.equal(tierAllowedForOrgKind('client', 'enterprise'), true);
+  assert.equal(tierAllowedForOrgKind('client', 'guided'), true);
+  // Retired sizes still map onto Enterprise (older field history).
   assert.equal(tierAllowedForOrgKind('client', 'enterprise_unlimited'), true);
   assert.equal(tierAllowedForOrgKind('licensee', 'practitioner'), true);
   assert.equal(tierAllowedForOrgKind('client', 'bogus'), false);
@@ -141,7 +146,7 @@ test('tierAllowedForOrgKind refuses Practitioner for clients only', () => {
 
 test('first licence save for a client with no row requires an explicit tier', () => {
   const r = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: undefined });
-  assert.match(r.error, /Choose an Enterprise licence size/);
+  assert.match(r.error, /Choose a Guided or Enterprise licence/);
   assert.equal(r.createTier, undefined);
   const blank = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: '' });
   assert.ok(blank.error);
@@ -149,8 +154,13 @@ test('first licence save for a client with no row requires an explicit tier', ()
 
 test('first licence save for a client creates the row at the chosen Enterprise tier', () => {
   assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: 'enterprise' }),
+    { createTier: 'enterprise' }
+  );
+  // A retired size from an older client maps onto the single tier.
+  assert.deepEqual(
     resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: 'enterprise_large' }),
-    { createTier: 'enterprise_large' }
+    { createTier: 'enterprise' }
   );
 });
 
@@ -177,4 +187,43 @@ test('existing rows need no creation and unknown tiers are rejected', () => {
     resolveLicenceTierForSave({ orgKind: 'licensee', hasExistingRow: true, requestedTier: 'gold' }).error,
     /licenseTier must be one of/
   );
+});
+
+import { normaliseLicenceTier } from './LicenseConfig.js';
+
+test('normaliseLicenceTier folds retired Enterprise sizes into enterprise', () => {
+  for (const t of ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited']) {
+    assert.equal(normaliseLicenceTier(t), 'enterprise');
+  }
+  assert.equal(normaliseLicenceTier('practitioner'), 'practitioner');
+});
+
+import { LICENCE_TYPE_LOCKED_ERROR, portalTierForLicenceTier } from './LicenseConfig.js';
+
+test('licence type cannot be changed once the licence exists', () => {
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'guided', requestedTier: 'enterprise' }),
+    { error: LICENCE_TYPE_LOCKED_ERROR }
+  );
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'licensee', hasExistingRow: true, existingTier: 'practitioner', requestedTier: 'enterprise' }),
+    { error: LICENCE_TYPE_LOCKED_ERROR }
+  );
+  // Echoing the existing tier (the panel sends the whole form) is fine.
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'enterprise', requestedTier: 'enterprise' }),
+    { createTier: null }
+  );
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'enterprise' }),
+    { createTier: null }
+  );
+});
+
+test('portalTierForLicenceTier ties Guided and Enterprise licences to their portal', () => {
+  assert.equal(portalTierForLicenceTier('enterprise'), 'enterprise');
+  assert.equal(portalTierForLicenceTier('enterprise_large'), 'enterprise');
+  assert.equal(portalTierForLicenceTier('guided'), 'standard');
+  assert.equal(portalTierForLicenceTier('practitioner'), null);
+  assert.equal(portalTierForLicenceTier(null), null);
 });

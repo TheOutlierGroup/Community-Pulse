@@ -1719,17 +1719,10 @@ export function registerPlatformOrgRoutes(router) {
       && parseMultipartBool(req.body.enterpriseLicence)
       && organizationHasService(org.settings, CLIENT_SERVICE_PULSE)
     ) {
-      // Respect whichever specific Enterprise size was chosen on the
-      // creation form — previously this was hardcoded to 'enterprise_mid'
-      // regardless of intent, so the Licence panel could end up showing a
-      // tier that didn't match what was actually entered.
-      const requestedTier = String(req.body.enterpriseLicenceTier || '').trim();
-      const enterpriseTier = LicenseConfig.LICENSE_TIERS.includes(requestedTier)
-        && requestedTier !== 'practitioner'
-        ? requestedTier
-        : 'enterprise_mid';
+      // There is now a single Enterprise tier; enterpriseLicenceTier from
+      // older clients is ignored.
       try {
-        await LicenseConfig.createDefaultForLicensee(org.id, { tier: enterpriseTier });
+        await LicenseConfig.createDefaultForLicensee(org.id, { tier: 'enterprise' });
       } catch (e) {
         console.error('Failed to create licence_config row for Enterprise client:', e);
       }
@@ -1745,6 +1738,22 @@ export function registerPlatformOrgRoutes(router) {
         if (updated) org = updated;
       } catch (e) {
         console.error('Failed to set portal access tier for new Enterprise client:', e);
+      }
+    }
+      // A Guided client (Rhythm Engine on, run by Outlier, no Enterprise
+      // licence) gets its own licence at the same default limits as
+      // Enterprise. The 'guided' tier keeps it on the Guided portal.
+      if (
+      createdKind === 'client'
+      && !isLicenseeRequester
+      && !parentOrganizationId
+      && !parseMultipartBool(req.body.enterpriseLicence)
+      && organizationHasService(org.settings, CLIENT_SERVICE_PULSE)
+    ) {
+      try {
+        await LicenseConfig.createDefaultForLicensee(org.id, { tier: 'guided' });
+      } catch (e) {
+        console.error('Failed to create licence_config row for Guided client:', e);
       }
     }
       try {
@@ -1949,6 +1958,20 @@ export function registerPlatformOrgRoutes(router) {
         settingsPatch.groupLevelLabels.length !== settingsPatch.groupLevels
       ) {
         return res.status(400).json({ error: 'settings.groupLevelLabels length must match settings.groupLevels' });
+      }
+      if (Object.prototype.hasOwnProperty.call(settingsPatch, 'clientPortalTier')) {
+        // A Guided or Enterprise licence fixes the client's portal access;
+        // changing it here would change the licence type by the back door.
+        const licence = await LicenseConfig.getForOrganization(req.params.id);
+        const lockedPortal = LicenseConfig.portalTierForLicenceTier(licence?.licence_tier);
+        const requestedPortal = String(settingsPatch.clientPortalTier || '').trim().toLowerCase() === 'enterprise'
+          ? 'enterprise'
+          : 'standard';
+        if (lockedPortal && lockedPortal !== requestedPortal) {
+          return res.status(400).json({
+            error: 'Portal access follows this client\'s licence type, which is set at creation and cannot be changed.',
+          });
+        }
       }
       if (Object.prototype.hasOwnProperty.call(settingsPatch, 'services')) {
         // The Rhythm Engine Licensee service can only take effect at company
@@ -2479,11 +2502,15 @@ export function registerPlatformOrgRoutes(router) {
     const tierDecision = LicenseConfig.resolveLicenceTierForSave({
       orgKind: org.kind,
       hasExistingRow: Boolean(existingConfigRow),
+      existingTier: existingConfigRow?.licence_tier ?? null,
       requestedTier: patch.licenseTier,
     });
     if (tierDecision.error) {
       return res.status(400).json({ error: tierDecision.error });
     }
+    // Licence type is fixed after creation: an unchanged tier echoed back by
+    // the form is dropped so it never registers as an edit.
+    if (existingConfigRow) delete patch.licenseTier;
     if (patch.status && !LicenseConfig.LICENSE_STATUSES.includes(patch.status)) {
       return res.status(400).json({
         error: `status must be one of: ${LicenseConfig.LICENSE_STATUSES.join(', ')}`,
@@ -2521,6 +2548,9 @@ export function registerPlatformOrgRoutes(router) {
     } else if (patch.respondentCapPerAssessment === '') {
       patch.respondentCapPerAssessment = null;
     }
+    if (patch.licenseTier != null && patch.licenseTier !== '') {
+      patch.licenseTier = LicenseConfig.normaliseLicenceTier(patch.licenseTier);
+    }
     // Ensure a row exists, created at the explicitly chosen tier (never a
     // silent Practitioner default for a client org).
     if (tierDecision.createTier) {
@@ -2555,7 +2585,8 @@ export function registerPlatformOrgRoutes(router) {
     // between Enterprise licence sizes (or off Enterprise entirely) never
     // touched their self-service portal access — an admin had to remember
     // to go flip the separate Portal access control too. Keep them merged:
-    // any Enterprise-family tier carries Enterprise portal access with it.
+    // any Enterprise-family tier carries Enterprise portal access with it,
+    // and the Guided tier keeps (or returns) the client on the Guided portal.
     // Meaningless for licensee orgs (their own admins aren't gated by this
     // flag), so scoped strictly to the standalone Enterprise client case.
     if (isStandaloneEnterpriseClient && patch.licenseTier) {
@@ -2696,6 +2727,14 @@ export function registerPlatformOrgRoutes(router) {
           let updated;
           if (fieldName.startsWith('settings.')) {
             const key = fieldName.slice('settings.'.length);
+            if (key === 'clientPortalTier') {
+              const licence = await LicenseConfig.getForOrganization(org.id);
+              if (LicenseConfig.portalTierForLicenceTier(licence?.licence_tier)) {
+                return res.status(400).json({
+                  error: 'Portal access follows this client\'s licence type, which cannot be changed.',
+                });
+              }
+            }
             updated = await Organization.updateOrganizationClient(org.id, { settings: { [key]: oldValue } });
           } else if (ORG_FIELD_HISTORY_TO_UPDATE_KEY[fieldName]) {
             updated = await Organization.updateOrganizationClient(org.id, {
@@ -2715,20 +2754,30 @@ export function registerPlatformOrgRoutes(router) {
             metadata: { fieldName, fieldChanges, revertOfId: historyRow.id },
           });
         } else if (historyRow.entity_type === 'licence_config') {
+          if (fieldName === 'licenseTier') {
+            return res.status(400).json({ error: LicenseConfig.LICENCE_TYPE_LOCKED_ERROR });
+          }
           if (
             org.kind === 'client'
             && fieldName === 'licenseTier'
             && !LicenseConfig.tierAllowedForOrgKind(org.kind, oldValue)
           ) {
             return res.status(400).json({
-              error: 'This revert would put a client organisation on a Practitioner licence. Choose an Enterprise size instead.',
+              error: 'This revert would put a client organisation on a Practitioner licence. Use a Guided or Enterprise licence instead.',
             });
           }
+          // History can hold a retired Enterprise size; map it onto the
+          // single Enterprise tier before restoring it.
+          const revertValue = fieldName === 'licenseTier'
+            ? LicenseConfig.normaliseLicenceTier(oldValue)
+            : oldValue;
           await LicenseConfig.createDefaultForLicensee(org.id, {
-            tier: LicenseConfig.defaultTierForOrgKind(org.kind),
+            tier: LicenseConfig.defaultTierForOrgKind(org.kind, {
+              portalTier: clientPortalTierFromOrganizationSettings(org.settings),
+            }),
           });
           const beforeConfigRow = await LicenseConfig.getForOrganization(org.id);
-          const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: oldValue });
+          const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: revertValue });
           updatedEntityId = org.id;
           fieldChanges = diffFields(
             LicenseConfig.publicLicenseConfig(beforeConfigRow) || {},
