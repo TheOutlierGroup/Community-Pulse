@@ -8,6 +8,7 @@ import { ServiceCatalogNotice, useServiceCatalog } from '../components/shared/Se
 import PlatformClientHeader from './PlatformClientHeader.jsx';
 import { Building2, Sparkles, Trash2 } from 'lucide-react';
 import LicenseConfigPanel from '../components/platform/LicenseConfigPanel.jsx';
+import LicenceUsagePanel from '../components/platform/LicenceUsagePanel.jsx';
 import { isWorkspaceUser, isEnterpriseClientSelfUser } from '../hooks/usePlatformAccess.js';
 import {
   CLIENT_SERVICE_LICENSEE,
@@ -305,6 +306,12 @@ export default function PlatformClientAccount() {
           licenseConfig={licenseConfig}
           onSaved={refreshOrg}
           isPractitioner={isLicenseeOrg}
+        />
+      )}
+      {isLicenseeOrg && isPlatformAdmin && (
+        <LicenceUsagePanel
+          endpoint={`/api/platform/organizations/${orgId}/licence-usage`}
+          title="Licence usage across clients"
         />
       )}
       {isEnterpriseClient && isSelfService && user?.role === 'admin' && (

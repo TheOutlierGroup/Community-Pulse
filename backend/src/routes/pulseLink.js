@@ -30,6 +30,7 @@ import {
 import { organizationHasService, CLIENT_SERVICE_PULSE } from '../services/clientServices.js';
 import { internalTimepointToPulseStage, parsePulseStageFromRequest } from '../services/pulseStage.js';
 import { effectiveRespondentCapForSession } from '../services/assessmentMeter.js';
+import { checkRespondentPoolForClient } from '../services/licenceLimits.js';
 import { resolveBrandForOrganization, publicBrand } from '../services/licenseeBrand.js';
 import {
   normalizeLegacyTemplatePlaceholders,
@@ -380,12 +381,26 @@ function getLinkToken(req) {
   async function checkRespondentCapForLink({ session, organization, invite }) {
     if (!session || !invite) return { ok: true };
     const cap = await effectiveRespondentCapForSession(session, { client: organization });
-    if (cap == null) return { ok: true };
+    // Practitioner sub-licences share one respondent pool.
+    const pool = await checkRespondentPoolForClient(organization);
+    if (cap == null && pool.ok) return { ok: true };
     const alreadyCompleted = await pulseSessionModel.hasCompletedLinkResponseForInvite(
       invite.id,
       session.id
     );
     if (alreadyCompleted) return { ok: true };
+    if (!pool.ok) {
+      return {
+        ok: false,
+        body: {
+          error:
+            'This Rhythm Engine survey has reached its participant limit. Thank you for your interest — please contact your project lead.',
+          capReached: true,
+          respondentPoolReached: true,
+        },
+      };
+    }
+    if (cap == null) return { ok: true };
     const counts = await pulseSessionModel.countCompletedRespondentsForSession(session.id);
     if (counts.total >= cap) {
       return {

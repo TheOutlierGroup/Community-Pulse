@@ -45,6 +45,7 @@ const PlatformRhythmEngineSettings = lazy(() => import('./pages/PlatformRhythmEn
 const PublicRhythmEngine = lazy(() => import('./pages/PublicRhythmEngine.jsx'));
 const PlatformClientAccount = lazy(() => import('./pages/PlatformClientAccount.jsx'));
 const PlatformUsers = lazy(() => import('./pages/PlatformUsers.jsx'));
+const PlatformLicenceUsage = lazy(() => import('./pages/PlatformLicenceUsage.jsx'));
 const PlatformSettings = lazy(() => import('./pages/PlatformSettings.jsx'));
 const PlatformOrganisations = lazy(() => import('./pages/PlatformOrganisations.jsx'));
 const PlatformContacts = lazy(() => import('./pages/PlatformContacts.jsx'));
@@ -111,6 +112,7 @@ export default function App() {
               </Route>
               {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/clients" element={<PlatformClients />} />}
               {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/users" element={<PlatformUsers />} />}
+              {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/licence" element={<PlatformLicenceUsage />} />}
               {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/settings" element={<PlatformSettings />} />}
               {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/crm" element={<Navigate to="/platform/crm/organisations" replace />} />}
               {!IS_RHYTHM_ENGINE_SURFACE && <Route path="/platform/crm/organisations" element={<PlatformOrganisations />} />}

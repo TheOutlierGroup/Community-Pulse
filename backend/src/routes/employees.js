@@ -10,6 +10,8 @@ import {
 } from '../services/pulseEngine.js';
 import { parsePulseStageFromRequest } from '../services/pulseStage.js';
 import { effectiveRespondentCapForSession } from '../services/assessmentMeter.js';
+import * as Organization from '../models/Organization.js';
+import { checkRespondentPoolForClient } from '../services/licenceLimits.js';
 
 export function createEmployeeRoutes({
   authMiddleware = requireAuth,
@@ -48,12 +50,27 @@ export function createEmployeeRoutes({
   async function checkRespondentCapForEmployee({ session, userId }) {
     if (!session || !userId) return { ok: true };
     const cap = await effectiveRespondentCapForSession(session);
-    if (cap == null) return { ok: true };
+    // Practitioner sub-licences share one respondent pool.
+    const client = session.organization_id ? await Organization.getOrganization(session.organization_id) : null;
+    const pool = await checkRespondentPoolForClient(client);
+    if (cap == null && pool.ok) return { ok: true };
     const alreadyCompleted = await pulseSessionModel.hasCompletedEmployeeResponseForUser(
       userId,
       session.id
     );
     if (alreadyCompleted) return { ok: true };
+    if (!pool.ok) {
+      return {
+        ok: false,
+        body: {
+          error:
+            'This Rhythm Engine survey has reached its participant limit. Thank you for your interest — please contact your project lead.',
+          capReached: true,
+          respondentPoolReached: true,
+        },
+      };
+    }
+    if (cap == null) return { ok: true };
     const counts = await pulseSessionModel.countCompletedRespondentsForSession(session.id);
     if (counts.total >= cap) {
       return {

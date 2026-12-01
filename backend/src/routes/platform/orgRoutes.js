@@ -10,6 +10,7 @@ import * as Organization from '../../models/Organization.js';
 import * as User from '../../models/User.js';
 import * as Invite from '../../models/Invite.js';
 import * as LicenseConfig from '../../models/LicenseConfig.js';
+import { checkAdminLimit, getPractitionerLicenceUsage } from '../../services/licenceLimits.js';
 import * as PasswordResetToken from '../../models/PasswordResetToken.js';
 import * as PulseSession from '../../models/PulseSession.js';
 import * as PulseLinkInvite from '../../models/PulseLinkInvite.js';
@@ -1673,6 +1674,13 @@ export function registerPlatformOrgRoutes(router) {
         }
       }
 
+      // A Practitioner creating a client with an admin draws on its shared
+      // admin pool; refuse before anything is written.
+      if (isLicenseeRequester && adminEmail && String(adminEmail).trim()) {
+        const limitError = await checkAdminLimit(requesterOrg);
+        if (limitError) return res.status(limitError.status).json({ error: limitError.error });
+      }
+
       // Attaching an Enterprise licence is the other commercial escalation
       // Platform tier does not get. Refused up front for the same reason as
       // the check above — never half-create the organisation first.
@@ -2018,6 +2026,24 @@ export function registerPlatformOrgRoutes(router) {
       }
     }
     const beforeOrg = await Organization.getOrganization(req.params.id);
+    // Rhythm Engine switched on later for a standalone client that has no
+    // licence yet: it gets an Enterprise licence (fixed from then on), the
+    // same as picking Enterprise on the new-client form. Attaching an
+    // Enterprise licence is Admin-only there, so it is here too.
+    const needsLaterEnterpriseLicence = Boolean(
+      settingsPatch?.services
+      && beforeOrg
+      && beforeOrg.kind === 'client'
+      && !beforeOrg.parent_organization_id
+      && !organizationHasService(beforeOrg.settings, CLIENT_SERVICE_PULSE)
+      && settingsPatch.services.includes(CLIENT_SERVICE_PULSE)
+      && !(await LicenseConfig.getForOrganization(beforeOrg.id))
+    );
+    if (needsLaterEnterpriseLicence && req.user?.role !== 'admin') {
+      return res.status(403).json({
+        error: 'Turning on Rhythm Engine for this client attaches an Enterprise licence, which only an Admin can do.',
+      });
+    }
     const updated = await Organization.updateOrganizationClient(req.params.id, {
       name,
       settings: settingsPatch,
@@ -2025,6 +2051,16 @@ export function registerPlatformOrgRoutes(router) {
       relationshipStatus: normalizedRelationshipStatus,
     });
     if (!updated) return res.status(404).json({ error: 'Organization not found' });
+    if (needsLaterEnterpriseLicence) {
+      try {
+        await LicenseConfig.createDefaultForLicensee(updated.id, { tier: 'enterprise' });
+        if (clientPortalTierFromOrganizationSettings(updated.settings) !== 'enterprise') {
+          await Organization.updateOrganizationSettings(updated.id, { clientPortalTier: 'enterprise' });
+        }
+      } catch (e) {
+        console.error('Failed to attach Enterprise licence when Rhythm Engine was enabled:', e);
+      }
+    }
     if (
       settingsPatch?.services &&
       organizationHasService(updated.settings, CLIENT_SERVICE_PULSE)
@@ -2142,6 +2178,10 @@ export function registerPlatformOrgRoutes(router) {
       }
       patch.email = em;
     }
+    if (patch.role === 'admin' && target.role !== 'admin') {
+      const limitError = await checkAdminLimit(orgId);
+      if (limitError) return res.status(limitError.status).json({ error: limitError.error });
+    }
     const row = await User.updateStaffUserInOrg(userId, orgId, patch);
     if (!row) return res.status(404).json({ error: 'User not found' });
     res.json({ user: publicStaffUser(row) });
@@ -2228,15 +2268,8 @@ export function registerPlatformOrgRoutes(router) {
         return res.status(409).json({ error: 'A user with this email already exists' });
       }
       if (invitedRole === 'admin') {
-        const config = await LicenseConfig.getForOrganization(org.id);
-        if (config) {
-          const counts = await User.countActiveUsersByRoleForOrg(org.id);
-          if ((counts.admin || 0) + 1 > config.admin_user_limit) {
-            return res.status(402).json({
-              error: `Admin user limit reached for this licence (${config.admin_user_limit}). Contact the platform owner to raise the limit.`,
-            });
-          }
-        }
+        const limitError = await checkAdminLimit(org);
+        if (limitError) return res.status(limitError.status).json({ error: limitError.error });
       }
       const okRe = await User.reactivateUserInOrg(existing.id, org.id);
       if (!okRe) {
@@ -2469,6 +2502,7 @@ export function registerPlatformOrgRoutes(router) {
       'assessmentsIncluded',
       'assessmentsConsumed',
       'respondentCapPerAssessment',
+      'respondentPool',
       'adminUserLimit',
       'benchmarkAccess',
       'onboardingFeePaid',
@@ -2547,6 +2581,15 @@ export function registerPlatformOrgRoutes(router) {
       patch.respondentCapPerAssessment = n;
     } else if (patch.respondentCapPerAssessment === '') {
       patch.respondentCapPerAssessment = null;
+    }
+    if (patch.respondentPool != null && patch.respondentPool !== '') {
+      const n = Number.parseInt(String(patch.respondentPool), 10);
+      if (!Number.isInteger(n) || n < 1) {
+        return res.status(400).json({ error: 'respondentPool must be a positive integer or null' });
+      }
+      patch.respondentPool = n;
+    } else if (patch.respondentPool === '') {
+      patch.respondentPool = null;
     }
     if (patch.licenseTier != null && patch.licenseTier !== '') {
       patch.licenseTier = LicenseConfig.normaliseLicenceTier(patch.licenseTier);
@@ -3058,6 +3101,36 @@ export function registerPlatformOrgRoutes(router) {
       if (/^month must be|^month out of range|^Not a licensee/.test(String(error?.message || ''))) {
         return res.status(400).json({ error: error.message });
       }
+      next(error);
+    }
+  });
+
+  // Practitioner licence usage: pooled totals against the limits and a
+  // per-sub-licence breakdown. A Practitioner's own admins read their
+  // licence here; Outlier admins read any Practitioner's.
+  router.get('/licence-usage', async (req, res, next) => {
+    const requesterOrg = req.workspaceOrganization;
+    if (requesterOrg?.kind !== 'licensee' || req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Only Practitioner admins can view their licence usage' });
+    }
+    try {
+      const usage = await getPractitionerLicenceUsage(requesterOrg.id);
+      if (!usage) return res.status(404).json({ error: 'Licence not found' });
+      res.json({ usage });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/organizations/:id/licence-usage', requirePlatformAdminRole, async (req, res, next) => {
+    if (req.workspaceOrganization?.kind !== 'platform') {
+      return res.status(403).json({ error: 'Only platform admins can view another organisation\'s licence usage' });
+    }
+    try {
+      const usage = await getPractitionerLicenceUsage(req.params.id);
+      if (!usage) return res.status(404).json({ error: 'Practitioner not found' });
+      res.json({ usage });
+    } catch (error) {
       next(error);
     }
   });

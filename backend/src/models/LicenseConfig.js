@@ -14,10 +14,17 @@ export const LICENSE_STATUSES = ['active', 'suspended', 'expired'];
 
 // Standard limits a new licence starts with. They are defaults, not
 // ceilings: a platform admin can raise (or lower) any of them per licence
-// in the Licence panel. Guided matches Enterprise; Practitioner is double.
-const ENTERPRISE_DEFAULTS = { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 };
+// in the Licence panel. Guided matches Enterprise.
+//
+// Practitioner limits are a pool shared across all its sub-licences
+// (downstream clients): admins across the Practitioner org and every
+// client, assessments in total, and respondents in total (respondentPool)
+// rather than per assessment. See services/licenceLimits.js.
+const ENTERPRISE_DEFAULTS = {
+  adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250, respondentPool: null,
+};
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
+  practitioner: { adminUserLimit: 50, assessmentsIncluded: 64, respondentCap: null, respondentPool: 2000 },
   enterprise: ENTERPRISE_DEFAULTS,
   guided: { ...ENTERPRISE_DEFAULTS },
 };
@@ -117,6 +124,7 @@ function publicRow(row) {
     assessmentsIncluded: row.assessments_included,
     assessmentsConsumed: row.assessments_consumed,
     respondentCapPerAssessment: row.respondent_cap_per_assessment,
+    respondentPool: row.respondent_pool ?? null,
     adminUserLimit: row.admin_user_limit,
     benchmarkAccess: Boolean(row.benchmark_access),
     onboardingFeePaid: Boolean(row.onboarding_fee_paid),
@@ -225,9 +233,10 @@ export async function createDefaultForLicensee(organizationId, { tier = 'practit
        status,
        admin_user_limit,
        assessments_included,
-       respondent_cap_per_assessment
+       respondent_cap_per_assessment,
+       respondent_pool
      )
-     VALUES ($1, $2, 'active', $3, $4, $5)
+     VALUES ($1, $2, 'active', $3, $4, $5, $6)
      ON CONFLICT (organization_id) DO NOTHING
      RETURNING *`,
     [
@@ -236,6 +245,7 @@ export async function createDefaultForLicensee(organizationId, { tier = 'practit
       defaults.adminUserLimit,
       defaults.assessmentsIncluded,
       defaults.respondentCap,
+      defaults.respondentPool ?? null,
     ]
   );
   return rows[0] || (await getForOrganization(organizationId));
@@ -253,6 +263,7 @@ export async function updateForOrganization(organizationId, patch = {}) {
     assessmentsIncluded: 'assessments_included',
     assessmentsConsumed: 'assessments_consumed',
     respondentCapPerAssessment: 'respondent_cap_per_assessment',
+    respondentPool: 'respondent_pool',
     adminUserLimit: 'admin_user_limit',
     benchmarkAccess: 'benchmark_access',
     onboardingFeePaid: 'onboarding_fee_paid',

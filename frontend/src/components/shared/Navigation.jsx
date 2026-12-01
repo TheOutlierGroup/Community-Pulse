@@ -482,6 +482,12 @@ export default function Navigation({ user, onLogout, variant = 'header', navCont
                   Users
                 </NavLink>
               )}
+              {isLicensee && user.role === 'admin' && (
+                <NavLink to="/platform/licence" className={sidebarLinkClass}>
+                  <Gauge size={20} strokeWidth={1.75} aria-hidden />
+                  Licence
+                </NavLink>
+              )}
               {!isLicensee && (user.role === 'admin' || user.role === 'platform') && (
                 <NavLink to="/platform/settings" className={sidebarLinkClass}>
                   <SlidersHorizontal size={20} strokeWidth={1.75} aria-hidden />
