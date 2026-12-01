@@ -9,7 +9,9 @@ export default function CompanyLogoCard({
   companyLogoBusy,
   removeCompanyLogo,
 }) {
-  if (user.organizationKind !== 'client' || user.role !== 'admin') return null;
+  const ownsLogo = user.organizationKind === 'client' || user.organizationKind === 'licensee';
+  if (!ownsLogo || user.role !== 'admin') return null;
+  const isPractitioner = user.organizationKind === 'licensee';
 
   return (
     <div className="card account-card">
@@ -18,8 +20,17 @@ export default function CompanyLogoCard({
         Company logo
       </h2>
       <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
-        Logo for {user.organizationName || 'your organization'}. Your team and Outlier platform staff can see it in
-        the client workspace.
+        {isPractitioner ? (
+          <>
+            Logo for {user.organizationName || 'your organisation'}. It is your brand in your workspace and, when
+            white-label is on, on your clients&rsquo; surveys and emails.
+          </>
+        ) : (
+          <>
+            Logo for {user.organizationName || 'your organization'}. Your team and Outlier platform staff can see it in
+            the client workspace.
+          </>
+        )}
       </p>
       {companyLogoLoadError ? (
         <p className="error" style={{ marginBottom: '0.75rem' }}>

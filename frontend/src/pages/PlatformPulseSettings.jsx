@@ -227,7 +227,7 @@ export default function PlatformPulseSettings() {
     setContractBusy(true);
     setContractError('');
     try {
-      await api.patch(`/api/platform/organizations/${orgId}/licence-config`, {
+      await api.patch(`/api/platform/organizations/${orgId}/contract-dates`, {
         contractStart: dateInputToIso(contractStart),
         contractEnd: dateInputToIso(contractEnd),
       });
@@ -284,6 +284,7 @@ export default function PlatformPulseSettings() {
         <div role="tabpanel" id="re-config-panel-contract" aria-labelledby="re-config-tab-contract">
           <p className="muted" style={{ margin: '0 0 0.6rem' }}>
             Drives the Pre and Post checkpoint dates below.
+            {org?.parent_organization_id ? ' These dates apply to this client only.' : ''}
           </p>
           <form onSubmit={saveContractDates} className="card pulse-settings-list">
             {contractError ? <p className="error" style={{ marginTop: 0 }}>{contractError}</p> : null}

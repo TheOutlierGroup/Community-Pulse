@@ -173,7 +173,8 @@ export default function AccountPage({ standalone = true }) {
   }, [user?.hasProfileAvatar, avatarRev]);
 
   useEffect(() => {
-    if (user?.organizationKind !== 'client' || !user?.organizationHasCompanyLogo) {
+    const ownsLogo = user?.organizationKind === 'client' || user?.organizationKind === 'licensee';
+    if (!ownsLogo || !user?.organizationHasCompanyLogo) {
       if (companyLogoBlobRef.current) {
         URL.revokeObjectURL(companyLogoBlobRef.current);
         companyLogoBlobRef.current = null;

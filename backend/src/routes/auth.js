@@ -532,9 +532,13 @@ router.delete('/me/avatar', requireAuth, async (req, res) => {
   res.json({ user: publicUser(full) });
 });
 
-function requireClientAdmin(req, res, next) {
-  if (req.user?.organizationKind !== 'client' || req.user?.role !== 'admin') {
-    return res.status(403).json({ error: 'Client admin only' });
+// Company logo: client admins and Practitioner (licensee) admins manage
+// their own organisation's logo. A Practitioner's logo is also its
+// white-label brand on downstream surveys and emails.
+function requireOrgLogoAdmin(req, res, next) {
+  const kind = req.user?.organizationKind;
+  if ((kind !== 'client' && kind !== 'licensee') || req.user?.role !== 'admin') {
+    return res.status(403).json({ error: 'Organisation admin only' });
   }
   next();
 }
@@ -563,7 +567,7 @@ const orgLogoClientUpload = multer({
 }).single('logo');
 
 router.get('/me/organization-logo', requireAuth, async (req, res) => {
-  if (req.user.organizationKind !== 'client') {
+  if (req.user.organizationKind !== 'client' && req.user.organizationKind !== 'licensee') {
     return res.status(403).end();
   }
   const org = await Organization.getOrganization(req.user.organizationId);
@@ -586,7 +590,7 @@ router.get('/me/organization-logo', requireAuth, async (req, res) => {
 router.post(
   '/me/organization-logo',
   requireAuth,
-  requireClientAdmin,
+  requireOrgLogoAdmin,
   (req, res, next) => {
     orgLogoClientUpload(req, res, (err) => {
       if (err) {
@@ -605,7 +609,7 @@ router.post(
     const ext = extensionForUpload(req.file);
     const base = `org-${orgId}${ext || '.png'}`;
     const org = await Organization.getOrganization(orgId);
-    if (!org || org.kind !== 'client') {
+    if (!org || (org.kind !== 'client' && org.kind !== 'licensee')) {
       return res.status(404).json({ error: 'Organization not found' });
     }
     const prev = org.company_logo_filename;
@@ -630,7 +634,7 @@ router.post(
   }
 );
 
-router.delete('/me/organization-logo', requireAuth, requireClientAdmin, async (req, res) => {
+router.delete('/me/organization-logo', requireAuth, requireOrgLogoAdmin, async (req, res) => {
   const orgId = req.user.organizationId;
   const prev = await Organization.clearCompanyLogoFilename(orgId);
   if (prev) {
