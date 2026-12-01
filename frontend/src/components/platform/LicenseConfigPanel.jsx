@@ -27,9 +27,11 @@ const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'pra
 // prefill the caps when a licence is being set up for the first time.
 // They are defaults only; any cap can be raised per licence.
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
-  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
-  guided: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
+  // Practitioner limits are pooled across all its clients; respondents are
+  // a total (respondentPool), not a per-assessment cap.
+  practitioner: { adminUserLimit: 50, assessmentsIncluded: 64, respondentCap: null, respondentPool: 2000 },
+  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250, respondentPool: null },
+  guided: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250, respondentPool: null },
 };
 
 const LICENSE_STATUS_OPTIONS = [
@@ -58,6 +60,7 @@ export default function LicenseConfigPanel({
   const [assessmentsIncluded, setAssessmentsIncluded] = useState('0');
   const [assessmentsConsumed, setAssessmentsConsumed] = useState('0');
   const [respondentCap, setRespondentCap] = useState('');
+  const [respondentPool, setRespondentPool] = useState('');
   const [benchmarkAccess, setBenchmarkAccess] = useState(false);
   const [onboardingFeePaid, setOnboardingFeePaid] = useState(false);
   const [notes, setNotes] = useState('');
@@ -110,6 +113,7 @@ export default function LicenseConfigPanel({
         ? ''
         : String(licenseConfig.respondentCapPerAssessment)
     );
+    setRespondentPool(licenseConfig?.respondentPool == null ? '' : String(licenseConfig.respondentPool));
     setBenchmarkAccess(Boolean(licenseConfig?.benchmarkAccess));
     setOnboardingFeePaid(Boolean(licenseConfig?.onboardingFeePaid));
     setNotes(licenseConfig?.notes || '');
@@ -132,6 +136,7 @@ export default function LicenseConfigPanel({
       setAdminUserLimit(String(d.adminUserLimit));
       setAssessmentsIncluded(String(d.assessmentsIncluded));
       setRespondentCap(d.respondentCap == null ? '' : String(d.respondentCap));
+      setRespondentPool(d.respondentPool == null ? '' : String(d.respondentPool));
     }
   }
 
@@ -151,7 +156,9 @@ export default function LicenseConfigPanel({
         adminUserLimit: Number.parseInt(adminUserLimit, 10),
         assessmentsIncluded: Number.parseInt(assessmentsIncluded, 10),
         assessmentsConsumed: Number.parseInt(assessmentsConsumed, 10),
-        respondentCapPerAssessment: respondentCap === '' ? null : Number.parseInt(respondentCap, 10),
+        ...(isPractitioner
+          ? { respondentPool: respondentPool === '' ? null : Number.parseInt(respondentPool, 10) }
+          : { respondentCapPerAssessment: respondentCap === '' ? null : Number.parseInt(respondentCap, 10) }),
         benchmarkAccess,
         onboardingFeePaid,
         notes,
@@ -306,7 +313,7 @@ export default function LicenseConfigPanel({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="lc-admin-limit">Admin user limit</label>
+            <label htmlFor="lc-admin-limit">{isPractitioner ? 'Admin users (across all clients)' : 'Admin user limit'}</label>
             <input
               id="lc-admin-limit"
               type="number"
@@ -316,20 +323,35 @@ export default function LicenseConfigPanel({
               disabled={busy}
             />
           </div>
+          {isPractitioner ? (
+            <div className="field">
+              <label htmlFor="lc-resp-pool">Respondents in total (across all clients)</label>
+              <input
+                id="lc-resp-pool"
+                type="number"
+                min="1"
+                placeholder="No limit"
+                value={respondentPool}
+                onChange={(e) => setRespondentPool(e.target.value)}
+                disabled={busy}
+              />
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="lc-resp-cap">Respondent cap per assessment</label>
+              <input
+                id="lc-resp-cap"
+                type="number"
+                min="1"
+                placeholder="No cap"
+                value={respondentCap}
+                onChange={(e) => setRespondentCap(e.target.value)}
+                disabled={busy}
+              />
+            </div>
+          )}
           <div className="field">
-            <label htmlFor="lc-resp-cap">Respondent cap per assessment</label>
-            <input
-              id="lc-resp-cap"
-              type="number"
-              min="1"
-              placeholder="No cap"
-              value={respondentCap}
-              onChange={(e) => setRespondentCap(e.target.value)}
-              disabled={busy}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="lc-assess-included">Assessments included</label>
+            <label htmlFor="lc-assess-included">{isPractitioner ? 'Assessments included (across all clients)' : 'Assessments included'}</label>
             <input
               id="lc-assess-included"
               type="number"

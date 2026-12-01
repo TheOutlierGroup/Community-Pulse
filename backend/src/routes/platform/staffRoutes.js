@@ -10,6 +10,7 @@ import * as ClientWorkTask from '../../models/ClientWorkTask.js';
 import * as PlatformUserClientAssignment from '../../models/PlatformUserClientAssignment.js';
 import * as Invite from '../../models/Invite.js';
 import * as LicenseConfig from '../../models/LicenseConfig.js';
+import { checkAdminLimit } from '../../services/licenceLimits.js';
 import * as PasswordResetToken from '../../models/PasswordResetToken.js';
 import { BUSINESS_UNITS } from '../../models/CrmOrganisation.js';
 import {
@@ -90,20 +91,10 @@ function publicStaffAssignedTask(row) {
 }
 
 // Returns null if the org may add another admin, or {status, error} if the
-// licence_config admin_user_limit would be exceeded. Only enforces for orgs
-// that have a licence_config row (currently licensee orgs).
+// licence admin_user_limit would be exceeded. For a Practitioner the limit
+// is shared across its own org and every sub-licence client.
 async function assertAdminUserLimitOrError(organizationId) {
-  const config = await LicenseConfig.getForOrganization(organizationId);
-  if (!config) return null;
-  const counts = await User.countActiveUsersByRoleForOrg(organizationId);
-  const currentAdmins = counts.admin || 0;
-  if (currentAdmins >= config.admin_user_limit) {
-    return {
-      status: 402,
-      error: `Admin user limit reached for this licence (${config.admin_user_limit}). Contact Outlier to raise the limit.`,
-    };
-  }
-  return null;
+  return checkAdminLimit(organizationId);
 }
 
 export function registerPlatformStaffRoutes(router) {

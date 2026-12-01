@@ -13,6 +13,7 @@ import { extensionForUpload } from '../middleware/avatarUpload.js';
 import * as User from '../models/User.js';
 import * as Invite from '../models/Invite.js';
 import * as LicenseConfig from '../models/LicenseConfig.js';
+import { checkAdminLimit } from '../services/licenceLimits.js';
 import * as Organization from '../models/Organization.js';
 import * as PasswordResetToken from '../models/PasswordResetToken.js';
 import { consumePulseHandoffToken } from '../security/pulseHandoffToken.js';
@@ -859,15 +860,8 @@ router.post(
       ) {
         const invitedRole = invite.invited_role === 'admin' ? 'admin' : 'employee';
         if (invitedRole === 'admin') {
-          const config = await LicenseConfig.getForOrganization(invite.organization_id);
-          if (config) {
-            const counts = await User.countActiveUsersByRoleForOrg(invite.organization_id);
-            if ((counts.admin || 0) + 1 > config.admin_user_limit) {
-              return res.status(402).json({
-                error: `Admin user limit reached for this licence (${config.admin_user_limit}). Contact the platform owner to raise the limit.`,
-              });
-            }
-          }
+          const limitError = await checkAdminLimit(invite.organization_id);
+          if (limitError) return res.status(limitError.status).json({ error: limitError.error });
         }
         const okRe = await User.reactivateUserInOrg(existing.id, invite.organization_id);
         if (!okRe) {
@@ -904,15 +898,8 @@ router.post(
     }
     const invitedRole = invite.invited_role === 'admin' ? 'admin' : 'employee';
     if (invitedRole === 'admin') {
-      const config = await LicenseConfig.getForOrganization(invite.organization_id);
-      if (config) {
-        const counts = await User.countActiveUsersByRoleForOrg(invite.organization_id);
-        if ((counts.admin || 0) >= config.admin_user_limit) {
-          return res.status(402).json({
-            error: `Admin user limit reached for this licence (${config.admin_user_limit}). Contact the platform owner to raise the limit.`,
-          });
-        }
-      }
+      const limitError = await checkAdminLimit(invite.organization_id);
+      if (limitError) return res.status(limitError.status).json({ error: limitError.error });
     }
     const hash = await bcrypt.hash(password, 12);
     const user = await User.createUserWithProfile({

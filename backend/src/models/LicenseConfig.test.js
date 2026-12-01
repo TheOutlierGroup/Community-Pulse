@@ -23,15 +23,18 @@ test('defaultsForTier returns sensible defaults per tier', () => {
     adminUserLimit: 10,
     assessmentsIncluded: 12,
     respondentCap: 250,
+    respondentPool: null,
   });
-  // Guided matches Enterprise; Practitioner is double Enterprise.
   assert.deepEqual(defaultsForTier('guided'), defaultsForTier('enterprise'));
+  // Practitioner limits are a pool across sub-licences: respondents are a
+  // total, not a per-assessment cap.
   assert.deepEqual(defaultsForTier('practitioner'), {
-    adminUserLimit: 20,
-    assessmentsIncluded: 24,
-    respondentCap: 500,
+    adminUserLimit: 50,
+    assessmentsIncluded: 64,
+    respondentCap: null,
+    respondentPool: 2000,
   });
-  assert.equal(defaultsForTier('something-unknown').adminUserLimit, 20);
+  assert.equal(defaultsForTier('something-unknown').adminUserLimit, 50);
 });
 
 test('isLicenseActive treats missing rows as active and respects status/contract end', () => {
@@ -71,6 +74,7 @@ test('publicLicenseConfig serialises the row to camelCase', () => {
     assessmentsIncluded: 12,
     assessmentsConsumed: 3,
     respondentCapPerAssessment: 250,
+    respondentPool: null,
     adminUserLimit: 10,
     benchmarkAccess: true,
     onboardingFeePaid: false,
