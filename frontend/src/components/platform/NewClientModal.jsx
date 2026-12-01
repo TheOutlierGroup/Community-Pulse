@@ -348,8 +348,8 @@ export default function NewClientModal({
               {rhythmEngineMode === 'enterprise' ? (
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Runs Rhythm Engine directly on itself, with its own contract, assessment quota, and
-                  self-service workspace. Enterprise licence: up to 10 admin users, 12 assessments and
-                  250 respondents per assessment.
+                  self-service workspace. Enterprise licence starts at 10 admin users, 12 assessments
+                  and 250 respondents per assessment (adjustable later in Settings).
                 </p>
               ) : null}
               {rhythmEngineMode === 'practitioner' ? (

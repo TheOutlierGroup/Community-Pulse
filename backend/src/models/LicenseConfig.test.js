@@ -185,38 +185,11 @@ test('existing rows need no creation and unknown tiers are rejected', () => {
   );
 });
 
-import { validateLimitsForTier, normaliseLicenceTier } from './LicenseConfig.js';
+import { normaliseLicenceTier } from './LicenseConfig.js';
 
 test('normaliseLicenceTier folds retired Enterprise sizes into enterprise', () => {
   for (const t of ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited']) {
     assert.equal(normaliseLicenceTier(t), 'enterprise');
   }
   assert.equal(normaliseLicenceTier('practitioner'), 'practitioner');
-});
-
-test('validateLimitsForTier accepts limits at or below the tier maximum', () => {
-  assert.equal(validateLimitsForTier('enterprise', {
-    adminUserLimit: 10, assessmentsIncluded: 12, respondentCapPerAssessment: 250,
-  }), null);
-  assert.equal(validateLimitsForTier('enterprise', {
-    adminUserLimit: 3, assessmentsIncluded: 1, respondentCapPerAssessment: 40,
-  }), null);
-  assert.equal(validateLimitsForTier('practitioner', {
-    adminUserLimit: 20, assessmentsIncluded: 24, respondentCapPerAssessment: 500,
-  }), null);
-});
-
-test('validateLimitsForTier refuses anything above the maximum', () => {
-  assert.match(validateLimitsForTier('enterprise', { adminUserLimit: 11 }), /at most 10 admin users/);
-  assert.match(validateLimitsForTier('enterprise', { assessmentsIncluded: 13 }), /at most 12 assessments/);
-  assert.match(validateLimitsForTier('enterprise', { respondentCapPerAssessment: 251 }), /at most 250 respondents/);
-  assert.match(validateLimitsForTier('practitioner', { adminUserLimit: 21 }), /at most 20 admin users/);
-  assert.match(validateLimitsForTier('practitioner', { assessmentsIncluded: 25 }), /at most 24 assessments/);
-  assert.match(validateLimitsForTier('practitioner', { respondentCapPerAssessment: 501 }), /at most 500 respondents/);
-});
-
-test('validateLimitsForTier refuses the old unlimited markers', () => {
-  assert.match(validateLimitsForTier('enterprise', { assessmentsIncluded: 0 }), /unlimited/);
-  assert.match(validateLimitsForTier('enterprise', { respondentCapPerAssessment: null }), /required/);
-  assert.ok(validateLimitsForTier('bogus', {}));
 });

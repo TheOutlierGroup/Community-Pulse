@@ -22,9 +22,9 @@ const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterpri
 // for clients.
 const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'practitioner');
 
-// Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js. Each
-// tier's standard limits are also its maximums (the backend refuses
-// anything higher, and nothing is unlimited).
+// Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js, used to
+// prefill the caps when a licence is being set up for the first time.
+// They are defaults only; any cap can be raised per licence.
 const TIER_DEFAULTS = {
   practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
   enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
@@ -50,7 +50,6 @@ export default function LicenseConfigPanel({
   // saving is blocked.
   const [tier, setTier] = useState(isPractitioner ? 'practitioner' : '');
   const noLicenceYet = !licenseConfig;
-  const tierMax = TIER_DEFAULTS[tier] || null;
   const needsTierChoice = !isPractitioner && !tier;
   const [status, setStatus] = useState('active');
   const [adminUserLimit, setAdminUserLimit] = useState('5');
@@ -124,10 +123,9 @@ export default function LicenseConfigPanel({
 
   function changeTier(nextTier) {
     setTier(nextTier);
-    // Prefill the caps from the chosen tier: on first set-up so saving
-    // doesn't overwrite the defaults with blank values, and on a tier change
-    // so the caps never sit above the new tier's maximums.
-    if ((noLicenceYet || nextTier !== tier) && TIER_DEFAULTS[nextTier]) {
+    // First-time set-up: prefill the caps from the chosen tier so saving
+    // doesn't overwrite the tier's defaults with the panel's blank values.
+    if (noLicenceYet && TIER_DEFAULTS[nextTier]) {
       const d = TIER_DEFAULTS[nextTier];
       setAdminUserLimit(String(d.adminUserLimit));
       setAssessmentsIncluded(String(d.assessmentsIncluded));
@@ -304,7 +302,6 @@ export default function LicenseConfigPanel({
               id="lc-admin-limit"
               type="number"
               min="1"
-              max={tierMax?.adminUserLimit}
               value={adminUserLimit}
               onChange={(e) => setAdminUserLimit(e.target.value)}
               disabled={busy}
@@ -316,8 +313,7 @@ export default function LicenseConfigPanel({
               id="lc-resp-cap"
               type="number"
               min="1"
-              max={tierMax?.respondentCap}
-              required
+              placeholder="No cap"
               value={respondentCap}
               onChange={(e) => setRespondentCap(e.target.value)}
               disabled={busy}
@@ -328,8 +324,7 @@ export default function LicenseConfigPanel({
             <input
               id="lc-assess-included"
               type="number"
-              min="1"
-              max={tierMax?.assessmentsIncluded}
+              min="0"
               value={assessmentsIncluded}
               onChange={(e) => setAssessmentsIncluded(e.target.value)}
               disabled={busy}

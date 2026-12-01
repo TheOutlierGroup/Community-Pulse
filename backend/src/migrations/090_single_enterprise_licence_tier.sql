@@ -1,8 +1,11 @@
 -- Retire the Enterprise Mid / Large / Unlimited licence sizes in favour of
--- a single 'enterprise' tier, and make each tier's standard limits its
--- maximums (no unlimited option):
+-- a single 'enterprise' tier. New standard (default) limits, which admins
+-- can still raise or lower per licence:
 --   enterprise:   10 admin users, 12 assessments, 250 respondents/assessment
 --   practitioner: 20 admin users, 24 assessments, 500 respondents/assessment
+--
+-- Existing rows keep their current caps (former Large / Unlimited licences
+-- are not cut back); only the tier label changes.
 
 ALTER TABLE licence_config DROP CONSTRAINT IF EXISTS licence_config_tier_check;
 
@@ -12,7 +15,7 @@ UPDATE licence_config
  WHERE licence_tier IN ('enterprise_mid', 'enterprise_large', 'enterprise_unlimited');
 
 -- Practitioner rows still on the old standard (5 / 4 / 50) move up to the
--- new standard. Rows with hand-set values keep them unless over the max.
+-- new standard. Rows with hand-set values are left alone.
 UPDATE licence_config
    SET admin_user_limit = 20,
        assessments_included = 24,
@@ -22,30 +25,6 @@ UPDATE licence_config
    AND admin_user_limit = 5
    AND assessments_included = 4
    AND respondent_cap_per_assessment = 50;
-
--- Clamp every row to its tier maximum; 0 assessments and a NULL respondent
--- cap were the "unlimited" markers and become the maximum.
-UPDATE licence_config
-   SET admin_user_limit = LEAST(admin_user_limit, CASE licence_tier WHEN 'practitioner' THEN 20 ELSE 10 END),
-       assessments_included = CASE
-         WHEN assessments_included IS NULL OR assessments_included = 0
-              OR assessments_included > CASE licence_tier WHEN 'practitioner' THEN 24 ELSE 12 END
-           THEN CASE licence_tier WHEN 'practitioner' THEN 24 ELSE 12 END
-         ELSE assessments_included
-       END,
-       respondent_cap_per_assessment = CASE
-         WHEN respondent_cap_per_assessment IS NULL
-              OR respondent_cap_per_assessment > CASE licence_tier WHEN 'practitioner' THEN 500 ELSE 250 END
-           THEN CASE licence_tier WHEN 'practitioner' THEN 500 ELSE 250 END
-         ELSE respondent_cap_per_assessment
-       END,
-       updated_at = NOW()
- WHERE admin_user_limit > CASE licence_tier WHEN 'practitioner' THEN 20 ELSE 10 END
-    OR assessments_included IS NULL
-    OR assessments_included = 0
-    OR assessments_included > CASE licence_tier WHEN 'practitioner' THEN 24 ELSE 12 END
-    OR respondent_cap_per_assessment IS NULL
-    OR respondent_cap_per_assessment > CASE licence_tier WHEN 'practitioner' THEN 500 ELSE 250 END;
 
 ALTER TABLE licence_config
   ADD CONSTRAINT licence_config_tier_check

@@ -9,9 +9,9 @@ export const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'e
 
 export const LICENSE_STATUSES = ['active', 'suspended', 'expired'];
 
-// Each tier's standard limits are also its maximums: an admin may set a
-// licence lower than these, never higher, and there is no unlimited
-// option. Practitioner is double Enterprise.
+// Standard limits a new licence starts with. They are defaults, not
+// ceilings: a platform admin can raise (or lower) any of them per licence
+// in the Licence panel. Practitioner is double Enterprise.
 const TIER_DEFAULTS = {
   practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
   enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
@@ -21,41 +21,6 @@ export function normaliseLicenceTier(tier) {
   if (tier == null) return tier;
   const t = String(tier).trim();
   return LEGACY_ENTERPRISE_TIERS.includes(t) ? 'enterprise' : t;
-}
-
-export function tierMaxLimits(tier) {
-  return TIER_DEFAULTS[normaliseLicenceTier(tier)] || null;
-}
-
-/**
- * Checks the caps a licence would end up with against its tier's maximums.
- * `limits` holds the resulting adminUserLimit / assessmentsIncluded /
- * respondentCapPerAssessment (existing row merged with the patch). Returns
- * an error string, or null when the caps are within the tier.
- */
-export function validateLimitsForTier(tier, limits = {}) {
-  const max = tierMaxLimits(tier);
-  if (!max) return `licenseTier must be one of: ${LICENSE_TIERS.join(', ')}`;
-  const label = normaliseLicenceTier(tier) === 'practitioner' ? 'Practitioner' : 'Enterprise';
-  const { adminUserLimit, assessmentsIncluded, respondentCapPerAssessment } = limits;
-  if (adminUserLimit != null && adminUserLimit > max.adminUserLimit) {
-    return `${label} licences allow at most ${max.adminUserLimit} admin users.`;
-  }
-  if (assessmentsIncluded != null) {
-    if (assessmentsIncluded < 1) {
-      return `Assessments included must be between 1 and ${max.assessmentsIncluded}; unlimited assessments are no longer offered.`;
-    }
-    if (assessmentsIncluded > max.assessmentsIncluded) {
-      return `${label} licences allow at most ${max.assessmentsIncluded} assessments.`;
-    }
-  }
-  if (respondentCapPerAssessment === null) {
-    return `Respondent cap per assessment is required (at most ${max.respondentCap}).`;
-  }
-  if (respondentCapPerAssessment != null && respondentCapPerAssessment > max.respondentCap) {
-    return `${label} licences allow at most ${max.respondentCap} respondents per assessment.`;
-  }
-  return null;
 }
 
 export function defaultsForTier(tier) {
@@ -304,9 +269,9 @@ export async function incrementAssessmentsConsumed(organizationId, by = 1) {
 }
 
 export function isUnlimitedAssessments(row) {
-  // assessments_included = 0 is the legacy "unlimited" marker. No tier
-  // offers unlimited any more (migration 090 sized every row); this stays
-  // for a missing row, which is never metered.
+  // assessments_included = 0 is the encoded "unlimited" marker. No tier
+  // starts unlimited any more, but an admin can still set it per licence
+  // and rows from the retired enterprise_unlimited tier keep it.
   return !row || row.assessments_included == null || row.assessments_included === 0;
 }
 
