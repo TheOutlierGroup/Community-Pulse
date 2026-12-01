@@ -12,12 +12,13 @@ function defaultReconciliationMonth() {
 const LICENSE_TIER_OPTIONS = [
   { id: 'practitioner', label: 'Practitioner' },
   { id: 'enterprise', label: 'Enterprise' },
+  { id: 'guided', label: 'Guided' },
 ];
 
 // Retired Enterprise sizes, folded into 'enterprise' by migration 090.
 const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited'];
 
-// A standalone client org only ever holds an Enterprise-family licence;
+// A standalone client org holds a Guided or Enterprise licence;
 // Practitioner is the licensee (reseller) tier and the backend refuses it
 // for clients.
 const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'practitioner');
@@ -28,6 +29,7 @@ const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'pra
 const TIER_DEFAULTS = {
   practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
   enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
+  guided: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
 };
 
 const LICENSE_STATUS_OPTIONS = [
@@ -136,7 +138,7 @@ export default function LicenseConfigPanel({
   async function save(e) {
     e.preventDefault();
     if (needsTierChoice) {
-      setError('Choose the Enterprise licence before saving.');
+      setError('Choose a Guided or Enterprise licence before saving.');
       return;
     }
     setBusy(true);
@@ -221,16 +223,17 @@ export default function LicenseConfigPanel({
         Licence
       </h2>
       <p className="muted" style={{ marginTop: '-0.25rem' }}>
-        Commercial guardrails for this {isPractitioner ? 'Rhythm Engine Practitioner' : 'Enterprise Rhythm Engine client'}.
+        Commercial guardrails for this {isPractitioner ? 'Rhythm Engine Practitioner' : 'Rhythm Engine client'}.
         Only Outlier platform admins can edit these.
         {!isPractitioner && (
           <> An Enterprise licence tier also gives this client&rsquo;s own admins/employees self-service
-          portal access (Dashboard, Users, Tasks, Rhythm Engine) — the two are kept in sync automatically.</>
+          portal access (Dashboard, Users, Tasks, Rhythm Engine); a Guided licence keeps them on the restricted
+          Guided dashboard. The two are kept in sync automatically.</>
         )}
       </p>
       {!isPractitioner && needsTierChoice && (
         <p className="error" role="status" style={{ marginBottom: '0.75rem' }}>
-          No licence set. Choose the Enterprise licence below and save to set this client up.
+          No licence set. Choose a Guided or Enterprise licence below and save to set this client up.
         </p>
       )}
       {error && <p className="error" style={{ marginBottom: '0.75rem' }}>{error}</p>}

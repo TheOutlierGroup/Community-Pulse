@@ -10,8 +10,8 @@ import {
   publicLicenseConfig,
 } from './LicenseConfig.js';
 
-test('LICENSE_TIERS exposes Practitioner and a single Enterprise tier', () => {
-  assert.deepEqual(LICENSE_TIERS, ['practitioner', 'enterprise']);
+test('LICENSE_TIERS exposes Practitioner, Enterprise and Guided', () => {
+  assert.deepEqual(LICENSE_TIERS, ['practitioner', 'enterprise', 'guided']);
 });
 
 test('LICENSE_STATUSES exposes the supported statuses', () => {
@@ -24,7 +24,8 @@ test('defaultsForTier returns sensible defaults per tier', () => {
     assessmentsIncluded: 12,
     respondentCap: 250,
   });
-  // Practitioner is double Enterprise.
+  // Guided matches Enterprise; Practitioner is double Enterprise.
+  assert.deepEqual(defaultsForTier('guided'), defaultsForTier('enterprise'));
   assert.deepEqual(defaultsForTier('practitioner'), {
     adminUserLimit: 20,
     assessmentsIncluded: 24,
@@ -127,13 +128,16 @@ import {
 } from './LicenseConfig.js';
 
 test('defaultTierForOrgKind never gives a client org Practitioner', () => {
-  assert.equal(defaultTierForOrgKind('client'), 'enterprise');
+  assert.equal(defaultTierForOrgKind('client'), 'guided');
+  assert.equal(defaultTierForOrgKind('client', { portalTier: 'standard' }), 'guided');
+  assert.equal(defaultTierForOrgKind('client', { portalTier: 'enterprise' }), 'enterprise');
   assert.equal(defaultTierForOrgKind('licensee'), 'practitioner');
 });
 
 test('tierAllowedForOrgKind refuses Practitioner for clients only', () => {
   assert.equal(tierAllowedForOrgKind('client', 'practitioner'), false);
   assert.equal(tierAllowedForOrgKind('client', 'enterprise'), true);
+  assert.equal(tierAllowedForOrgKind('client', 'guided'), true);
   // Retired sizes still map onto Enterprise (older field history).
   assert.equal(tierAllowedForOrgKind('client', 'enterprise_unlimited'), true);
   assert.equal(tierAllowedForOrgKind('licensee', 'practitioner'), true);
@@ -142,7 +146,7 @@ test('tierAllowedForOrgKind refuses Practitioner for clients only', () => {
 
 test('first licence save for a client with no row requires an explicit tier', () => {
   const r = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: undefined });
-  assert.match(r.error, /Choose the Enterprise licence/);
+  assert.match(r.error, /Choose a Guided or Enterprise licence/);
   assert.equal(r.createTier, undefined);
   const blank = resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: false, requestedTier: '' });
   assert.ok(blank.error);

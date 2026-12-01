@@ -342,7 +342,9 @@ export default function NewClientModal({
               {rhythmEngineMode === 'guided' ? (
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Outlier runs Rhythm Engine directly for this client — screen-share or screenshot only.
-                  They get a simple, restricted dashboard to view their own assessments.
+                  They get a simple, restricted dashboard to view their own assessments. Guided licence
+                  starts at 10 admin users, 12 assessments and 250 respondents per assessment (adjustable
+                  later in Settings).
                 </p>
               ) : null}
               {rhythmEngineMode === 'enterprise' ? (

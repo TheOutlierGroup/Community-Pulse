@@ -1740,6 +1740,22 @@ export function registerPlatformOrgRoutes(router) {
         console.error('Failed to set portal access tier for new Enterprise client:', e);
       }
     }
+      // A Guided client (Rhythm Engine on, run by Outlier, no Enterprise
+      // licence) gets its own licence at the same default limits as
+      // Enterprise. The 'guided' tier keeps it on the Guided portal.
+      if (
+      createdKind === 'client'
+      && !isLicenseeRequester
+      && !parentOrganizationId
+      && !parseMultipartBool(req.body.enterpriseLicence)
+      && organizationHasService(org.settings, CLIENT_SERVICE_PULSE)
+    ) {
+      try {
+        await LicenseConfig.createDefaultForLicensee(org.id, { tier: 'guided' });
+      } catch (e) {
+        console.error('Failed to create licence_config row for Guided client:', e);
+      }
+    }
       try {
       // Licensee orgs do not run pulse sessions themselves; their own
       // downstream clients each get default sessions when needed.
@@ -2551,7 +2567,8 @@ export function registerPlatformOrgRoutes(router) {
     // between Enterprise licence sizes (or off Enterprise entirely) never
     // touched their self-service portal access — an admin had to remember
     // to go flip the separate Portal access control too. Keep them merged:
-    // any Enterprise-family tier carries Enterprise portal access with it.
+    // any Enterprise-family tier carries Enterprise portal access with it,
+    // and the Guided tier keeps (or returns) the client on the Guided portal.
     // Meaningless for licensee orgs (their own admins aren't gated by this
     // flag), so scoped strictly to the standalone Enterprise client case.
     if (isStandaloneEnterpriseClient && patch.licenseTier) {
@@ -2717,7 +2734,7 @@ export function registerPlatformOrgRoutes(router) {
             && !LicenseConfig.tierAllowedForOrgKind(org.kind, oldValue)
           ) {
             return res.status(400).json({
-              error: 'This revert would put a client organisation on a Practitioner licence. Use the Enterprise licence instead.',
+              error: 'This revert would put a client organisation on a Practitioner licence. Use a Guided or Enterprise licence instead.',
             });
           }
           // History can hold a retired Enterprise size; map it onto the
@@ -2726,7 +2743,9 @@ export function registerPlatformOrgRoutes(router) {
             ? LicenseConfig.normaliseLicenceTier(oldValue)
             : oldValue;
           await LicenseConfig.createDefaultForLicensee(org.id, {
-            tier: LicenseConfig.defaultTierForOrgKind(org.kind),
+            tier: LicenseConfig.defaultTierForOrgKind(org.kind, {
+              portalTier: clientPortalTierFromOrganizationSettings(org.settings),
+            }),
           });
           const beforeConfigRow = await LicenseConfig.getForOrganization(org.id);
           const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: revertValue });

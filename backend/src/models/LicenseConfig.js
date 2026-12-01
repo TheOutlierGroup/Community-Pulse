@@ -1,6 +1,9 @@
 import { query } from '../config/database.js';
 
-export const LICENSE_TIERS = ['practitioner', 'enterprise'];
+// 'guided' is a platform-run (Guided) client's licence: same default
+// limits as Enterprise, but it keeps the client on the restricted Guided
+// portal instead of Enterprise self-service.
+export const LICENSE_TIERS = ['practitioner', 'enterprise', 'guided'];
 
 // Retired Enterprise sizes. Migration 090 folds every stored row into
 // 'enterprise'; this list only lets older audit history (field reverts)
@@ -11,10 +14,12 @@ export const LICENSE_STATUSES = ['active', 'suspended', 'expired'];
 
 // Standard limits a new licence starts with. They are defaults, not
 // ceilings: a platform admin can raise (or lower) any of them per licence
-// in the Licence panel. Practitioner is double Enterprise.
+// in the Licence panel. Guided matches Enterprise; Practitioner is double.
+const ENTERPRISE_DEFAULTS = { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 };
 const TIER_DEFAULTS = {
   practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
-  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
+  enterprise: ENTERPRISE_DEFAULTS,
+  guided: { ...ENTERPRISE_DEFAULTS },
 };
 
 export function normaliseLicenceTier(tier) {
@@ -31,8 +36,12 @@ export function defaultsForTier(tier) {
 // runs Rhythm Engine on itself and must only ever hold an Enterprise-family
 // tier; defaulting it to Practitioner is what left new Rhythm Engine
 // clients showing the wrong licence until someone changed it by hand.
-export function defaultTierForOrgKind(kind) {
-  return kind === 'client' ? 'enterprise' : 'practitioner';
+// A client on the Guided portal (anything but Enterprise portal access)
+// defaults to the Guided licence so restoring a row never upgrades its
+// portal access.
+export function defaultTierForOrgKind(kind, { portalTier } = {}) {
+  if (kind !== 'client') return 'practitioner';
+  return portalTier === 'enterprise' ? 'enterprise' : 'guided';
 }
 
 export function tierAllowedForOrgKind(kind, rawTier) {
@@ -50,7 +59,7 @@ export function tierAllowedForOrgKind(kind, rawTier) {
  *
  * A client org with no licence row yet must name its tier explicitly:
  * there is no silent default, so the first save is always a deliberate
- * choice of the Enterprise licence.
+ * choice of Guided or Enterprise.
  */
 export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTier }) {
   const requested = requestedTier == null || requestedTier === ''
@@ -61,12 +70,12 @@ export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTi
   }
   if (requested != null && !tierAllowedForOrgKind(orgKind, requested)) {
     return {
-      error: 'A client organisation cannot hold a Practitioner licence. Choose the Enterprise licence.',
+      error: 'A client organisation cannot hold a Practitioner licence. Choose a Guided or Enterprise licence.',
     };
   }
   if (hasExistingRow) return { createTier: null };
   if (orgKind === 'client' && requested == null) {
-    return { error: 'Choose the Enterprise licence for this client before saving its licence.' };
+    return { error: 'Choose a Guided or Enterprise licence for this client before saving its licence.' };
   }
   return { createTier: requested || defaultTierForOrgKind(orgKind) };
 }
