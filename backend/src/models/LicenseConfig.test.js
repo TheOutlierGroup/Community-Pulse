@@ -197,3 +197,33 @@ test('normaliseLicenceTier folds retired Enterprise sizes into enterprise', () =
   }
   assert.equal(normaliseLicenceTier('practitioner'), 'practitioner');
 });
+
+import { LICENCE_TYPE_LOCKED_ERROR, portalTierForLicenceTier } from './LicenseConfig.js';
+
+test('licence type cannot be changed once the licence exists', () => {
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'guided', requestedTier: 'enterprise' }),
+    { error: LICENCE_TYPE_LOCKED_ERROR }
+  );
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'licensee', hasExistingRow: true, existingTier: 'practitioner', requestedTier: 'enterprise' }),
+    { error: LICENCE_TYPE_LOCKED_ERROR }
+  );
+  // Echoing the existing tier (the panel sends the whole form) is fine.
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'enterprise', requestedTier: 'enterprise' }),
+    { createTier: null }
+  );
+  assert.deepEqual(
+    resolveLicenceTierForSave({ orgKind: 'client', hasExistingRow: true, existingTier: 'enterprise' }),
+    { createTier: null }
+  );
+});
+
+test('portalTierForLicenceTier ties Guided and Enterprise licences to their portal', () => {
+  assert.equal(portalTierForLicenceTier('enterprise'), 'enterprise');
+  assert.equal(portalTierForLicenceTier('enterprise_large'), 'enterprise');
+  assert.equal(portalTierForLicenceTier('guided'), 'standard');
+  assert.equal(portalTierForLicenceTier('practitioner'), null);
+  assert.equal(portalTierForLicenceTier(null), null);
+});

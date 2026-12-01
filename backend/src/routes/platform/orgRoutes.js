@@ -1959,6 +1959,20 @@ export function registerPlatformOrgRoutes(router) {
       ) {
         return res.status(400).json({ error: 'settings.groupLevelLabels length must match settings.groupLevels' });
       }
+      if (Object.prototype.hasOwnProperty.call(settingsPatch, 'clientPortalTier')) {
+        // A Guided or Enterprise licence fixes the client's portal access;
+        // changing it here would change the licence type by the back door.
+        const licence = await LicenseConfig.getForOrganization(req.params.id);
+        const lockedPortal = LicenseConfig.portalTierForLicenceTier(licence?.licence_tier);
+        const requestedPortal = String(settingsPatch.clientPortalTier || '').trim().toLowerCase() === 'enterprise'
+          ? 'enterprise'
+          : 'standard';
+        if (lockedPortal && lockedPortal !== requestedPortal) {
+          return res.status(400).json({
+            error: 'Portal access follows this client\'s licence type, which is set at creation and cannot be changed.',
+          });
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(settingsPatch, 'services')) {
         // The Rhythm Engine Licensee service can only take effect at company
         // creation time, where it flips a brand-new org into a licensee
@@ -2488,11 +2502,15 @@ export function registerPlatformOrgRoutes(router) {
     const tierDecision = LicenseConfig.resolveLicenceTierForSave({
       orgKind: org.kind,
       hasExistingRow: Boolean(existingConfigRow),
+      existingTier: existingConfigRow?.licence_tier ?? null,
       requestedTier: patch.licenseTier,
     });
     if (tierDecision.error) {
       return res.status(400).json({ error: tierDecision.error });
     }
+    // Licence type is fixed after creation: an unchanged tier echoed back by
+    // the form is dropped so it never registers as an edit.
+    if (existingConfigRow) delete patch.licenseTier;
     if (patch.status && !LicenseConfig.LICENSE_STATUSES.includes(patch.status)) {
       return res.status(400).json({
         error: `status must be one of: ${LicenseConfig.LICENSE_STATUSES.join(', ')}`,
@@ -2709,6 +2727,14 @@ export function registerPlatformOrgRoutes(router) {
           let updated;
           if (fieldName.startsWith('settings.')) {
             const key = fieldName.slice('settings.'.length);
+            if (key === 'clientPortalTier') {
+              const licence = await LicenseConfig.getForOrganization(org.id);
+              if (LicenseConfig.portalTierForLicenceTier(licence?.licence_tier)) {
+                return res.status(400).json({
+                  error: 'Portal access follows this client\'s licence type, which cannot be changed.',
+                });
+              }
+            }
             updated = await Organization.updateOrganizationClient(org.id, { settings: { [key]: oldValue } });
           } else if (ORG_FIELD_HISTORY_TO_UPDATE_KEY[fieldName]) {
             updated = await Organization.updateOrganizationClient(org.id, {
@@ -2728,6 +2754,9 @@ export function registerPlatformOrgRoutes(router) {
             metadata: { fieldName, fieldChanges, revertOfId: historyRow.id },
           });
         } else if (historyRow.entity_type === 'licence_config') {
+          if (fieldName === 'licenseTier') {
+            return res.status(400).json({ error: LicenseConfig.LICENCE_TYPE_LOCKED_ERROR });
+          }
           if (
             org.kind === 'client'
             && fieldName === 'licenseTier'

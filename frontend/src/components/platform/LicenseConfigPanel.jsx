@@ -145,7 +145,8 @@ export default function LicenseConfigPanel({
     setError('');
     try {
       const payload = {
-        licenseTier: tier,
+        // Licence type is fixed once the licence exists; only sent on setup.
+        ...(noLicenceYet ? { licenseTier: tier } : {}),
         status,
         adminUserLimit: Number.parseInt(adminUserLimit, 10),
         assessmentsIncluded: Number.parseInt(assessmentsIncluded, 10),
@@ -228,7 +229,7 @@ export default function LicenseConfigPanel({
         {!isPractitioner && (
           <> An Enterprise licence tier also gives this client&rsquo;s own admins/employees self-service
           portal access (Dashboard, Users, Tasks, Rhythm Engine); a Guided licence keeps them on the restricted
-          Guided dashboard. The two are kept in sync automatically.</>
+          Guided dashboard. The licence type is fixed once set; only the limits can be adjusted.</>
         )}
       </p>
       {!isPractitioner && needsTierChoice && (
@@ -282,7 +283,7 @@ export default function LicenseConfigPanel({
               id="lc-tier"
               value={tier}
               onChange={(e) => changeTier(e.target.value)}
-              disabled={busy}
+              disabled={busy || !noLicenceYet}
               required
             >
               {needsTierChoice && <option value="" disabled>Choose a licence…</option>}
@@ -290,6 +291,11 @@ export default function LicenseConfigPanel({
                 <option key={opt.id} value={opt.id}>{opt.label}</option>
               ))}
             </select>
+            {!noLicenceYet && (
+              <p className="muted" style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}>
+                Set when the licence was created and cannot be changed.
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor="lc-status">Status</label>

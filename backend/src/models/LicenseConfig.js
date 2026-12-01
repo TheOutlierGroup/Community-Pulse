@@ -22,6 +22,21 @@ const TIER_DEFAULTS = {
   guided: { ...ENTERPRISE_DEFAULTS },
 };
 
+export const LICENCE_TYPE_LOCKED_ERROR =
+  'The licence type is set when the licence is created and cannot be changed.';
+
+/**
+ * Portal access a client's licence type fixes it to: an Enterprise licence
+ * means Enterprise self-service, a Guided licence the Guided portal. null
+ * when the licence doesn't govern portal access (no row, Practitioner).
+ */
+export function portalTierForLicenceTier(tier) {
+  const t = normaliseLicenceTier(tier);
+  if (t === 'enterprise') return 'enterprise';
+  if (t === 'guided') return 'standard';
+  return null;
+}
+
 export function normaliseLicenceTier(tier) {
   if (tier == null) return tier;
   const t = String(tier).trim();
@@ -57,11 +72,14 @@ export function tierAllowedForOrgKind(kind, rawTier) {
  * that must be refused, otherwise { createTier } — null when a row already
  * exists and nothing needs creating.
  *
+ * The tier is chosen once, when the licence row is created, and is fixed
+ * from then on.
+ *
  * A client org with no licence row yet must name its tier explicitly:
  * there is no silent default, so the first save is always a deliberate
  * choice of Guided or Enterprise.
  */
-export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTier }) {
+export function resolveLicenceTierForSave({ orgKind, hasExistingRow, existingTier = null, requestedTier }) {
   const requested = requestedTier == null || requestedTier === ''
     ? null
     : normaliseLicenceTier(requestedTier);
@@ -73,7 +91,15 @@ export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTi
       error: 'A client organisation cannot hold a Practitioner licence. Choose a Guided or Enterprise licence.',
     };
   }
-  if (hasExistingRow) return { createTier: null };
+  // The licence type is fixed once the licence exists. Re-sending the
+  // same tier is harmless (the panel sends the full form); anything else
+  // is refused.
+  if (hasExistingRow) {
+    if (requested != null && existingTier != null && requested !== normaliseLicenceTier(existingTier)) {
+      return { error: LICENCE_TYPE_LOCKED_ERROR };
+    }
+    return { createTier: null };
+  }
   if (orgKind === 'client' && requested == null) {
     return { error: 'Choose a Guided or Enterprise licence for this client before saving its licence.' };
   }

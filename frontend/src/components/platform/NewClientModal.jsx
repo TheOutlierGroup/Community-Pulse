@@ -343,15 +343,14 @@ export default function NewClientModal({
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Outlier runs Rhythm Engine directly for this client — screen-share or screenshot only.
                   They get a simple, restricted dashboard to view their own assessments. Guided licence
-                  starts at 10 admin users, 12 assessments and 250 respondents per assessment (adjustable
-                  later in Settings).
+                  starts at 10 admin users, 12 assessments and 250 respondents per assessment The licence type can&rsquo;t be changed later; an Outlier admin can adjust the limits.
                 </p>
               ) : null}
               {rhythmEngineMode === 'enterprise' ? (
                 <p className="muted" style={{ fontSize: '0.8rem', margin: '0.7rem 0 0' }}>
                   Runs Rhythm Engine directly on itself, with its own contract, assessment quota, and
                   self-service workspace. Enterprise licence starts at 10 admin users, 12 assessments
-                  and 250 respondents per assessment (adjustable later in Settings).
+                  and 250 respondents per assessment The licence type can&rsquo;t be changed later; an Outlier admin can adjust the limits.
                 </p>
               ) : null}
               {rhythmEngineMode === 'practitioner' ? (
