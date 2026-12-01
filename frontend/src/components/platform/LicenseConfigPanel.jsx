@@ -11,23 +11,23 @@ function defaultReconciliationMonth() {
 
 const LICENSE_TIER_OPTIONS = [
   { id: 'practitioner', label: 'Practitioner' },
-  { id: 'enterprise_mid', label: 'Enterprise (Mid)' },
-  { id: 'enterprise_large', label: 'Enterprise (Large)' },
-  { id: 'enterprise_unlimited', label: 'Enterprise (Unlimited)' },
+  { id: 'enterprise', label: 'Enterprise' },
 ];
+
+// Retired Enterprise sizes, folded into 'enterprise' by migration 090.
+const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited'];
 
 // A standalone client org only ever holds an Enterprise-family licence;
 // Practitioner is the licensee (reseller) tier and the backend refuses it
 // for clients.
 const CLIENT_TIER_OPTIONS = LICENSE_TIER_OPTIONS.filter((opt) => opt.id !== 'practitioner');
 
-// Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js, used to
-// prefill the caps when a licence is being set up for the first time.
+// Mirrors TIER_DEFAULTS in backend/src/models/LicenseConfig.js. Each
+// tier's standard limits are also its maximums (the backend refuses
+// anything higher, and nothing is unlimited).
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 5, assessmentsIncluded: 4, respondentCap: 50 },
-  enterprise_mid: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
-  enterprise_large: { adminUserLimit: 25, assessmentsIncluded: 40, respondentCap: 1000 },
-  enterprise_unlimited: { adminUserLimit: 100, assessmentsIncluded: 0, respondentCap: null },
+  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
+  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
 };
 
 const LICENSE_STATUS_OPTIONS = [
@@ -50,6 +50,7 @@ export default function LicenseConfigPanel({
   // saving is blocked.
   const [tier, setTier] = useState(isPractitioner ? 'practitioner' : '');
   const noLicenceYet = !licenseConfig;
+  const tierMax = TIER_DEFAULTS[tier] || null;
   const needsTierChoice = !isPractitioner && !tier;
   const [status, setStatus] = useState('active');
   const [adminUserLimit, setAdminUserLimit] = useState('5');
@@ -94,7 +95,8 @@ export default function LicenseConfigPanel({
     // renders showing the first option ("Practitioner") without that ever
     // being reflected back into state — normalize defensively so the
     // displayed tier always matches a real, known value.
-    const incomingTier = licenseConfig?.licenseTier;
+    const rawTier = licenseConfig?.licenseTier;
+    const incomingTier = LEGACY_ENTERPRISE_TIERS.includes(rawTier) ? 'enterprise' : rawTier;
     const options = isPractitioner ? LICENSE_TIER_OPTIONS : CLIENT_TIER_OPTIONS;
     if (options.some((opt) => opt.id === incomingTier)) setTier(incomingTier);
     else setTier(isPractitioner ? 'practitioner' : '');
@@ -122,9 +124,10 @@ export default function LicenseConfigPanel({
 
   function changeTier(nextTier) {
     setTier(nextTier);
-    // First-time set-up: prefill the caps from the chosen tier so saving
-    // doesn't overwrite the tier's defaults with the panel's blank values.
-    if (noLicenceYet && TIER_DEFAULTS[nextTier]) {
+    // Prefill the caps from the chosen tier: on first set-up so saving
+    // doesn't overwrite the defaults with blank values, and on a tier change
+    // so the caps never sit above the new tier's maximums.
+    if ((noLicenceYet || nextTier !== tier) && TIER_DEFAULTS[nextTier]) {
       const d = TIER_DEFAULTS[nextTier];
       setAdminUserLimit(String(d.adminUserLimit));
       setAssessmentsIncluded(String(d.assessmentsIncluded));
@@ -135,7 +138,7 @@ export default function LicenseConfigPanel({
   async function save(e) {
     e.preventDefault();
     if (needsTierChoice) {
-      setError('Choose an Enterprise licence size before saving.');
+      setError('Choose the Enterprise licence before saving.');
       return;
     }
     setBusy(true);
@@ -229,7 +232,7 @@ export default function LicenseConfigPanel({
       </p>
       {!isPractitioner && needsTierChoice && (
         <p className="error" role="status" style={{ marginBottom: '0.75rem' }}>
-          No licence set. Choose an Enterprise licence size below and save to set this client up.
+          No licence set. Choose the Enterprise licence below and save to set this client up.
         </p>
       )}
       {error && <p className="error" style={{ marginBottom: '0.75rem' }}>{error}</p>}
@@ -281,7 +284,7 @@ export default function LicenseConfigPanel({
               disabled={busy}
               required
             >
-              {needsTierChoice && <option value="" disabled>Choose a licence size…</option>}
+              {needsTierChoice && <option value="" disabled>Choose a licence…</option>}
               {tierOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>{opt.label}</option>
               ))}
@@ -301,6 +304,7 @@ export default function LicenseConfigPanel({
               id="lc-admin-limit"
               type="number"
               min="1"
+              max={tierMax?.adminUserLimit}
               value={adminUserLimit}
               onChange={(e) => setAdminUserLimit(e.target.value)}
               disabled={busy}
@@ -312,7 +316,8 @@ export default function LicenseConfigPanel({
               id="lc-resp-cap"
               type="number"
               min="1"
-              placeholder="No cap"
+              max={tierMax?.respondentCap}
+              required
               value={respondentCap}
               onChange={(e) => setRespondentCap(e.target.value)}
               disabled={busy}
@@ -323,7 +328,8 @@ export default function LicenseConfigPanel({
             <input
               id="lc-assess-included"
               type="number"
-              min="0"
+              min="1"
+              max={tierMax?.assessmentsIncluded}
               value={assessmentsIncluded}
               onChange={(e) => setAssessmentsIncluded(e.target.value)}
               disabled={busy}

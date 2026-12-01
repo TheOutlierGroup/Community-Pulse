@@ -1719,17 +1719,10 @@ export function registerPlatformOrgRoutes(router) {
       && parseMultipartBool(req.body.enterpriseLicence)
       && organizationHasService(org.settings, CLIENT_SERVICE_PULSE)
     ) {
-      // Respect whichever specific Enterprise size was chosen on the
-      // creation form — previously this was hardcoded to 'enterprise_mid'
-      // regardless of intent, so the Licence panel could end up showing a
-      // tier that didn't match what was actually entered.
-      const requestedTier = String(req.body.enterpriseLicenceTier || '').trim();
-      const enterpriseTier = LicenseConfig.LICENSE_TIERS.includes(requestedTier)
-        && requestedTier !== 'practitioner'
-        ? requestedTier
-        : 'enterprise_mid';
+      // There is now a single Enterprise tier; enterpriseLicenceTier from
+      // older clients is ignored.
       try {
-        await LicenseConfig.createDefaultForLicensee(org.id, { tier: enterpriseTier });
+        await LicenseConfig.createDefaultForLicensee(org.id, { tier: 'enterprise' });
       } catch (e) {
         console.error('Failed to create licence_config row for Enterprise client:', e);
       }
@@ -2521,6 +2514,39 @@ export function registerPlatformOrgRoutes(router) {
     } else if (patch.respondentCapPerAssessment === '') {
       patch.respondentCapPerAssessment = null;
     }
+    if (patch.licenseTier != null && patch.licenseTier !== '') {
+      patch.licenseTier = LicenseConfig.normaliseLicenceTier(patch.licenseTier);
+    }
+    // Each tier's standard limits are its maximums and nothing is
+    // unlimited. Check the caps the row will end up with (existing values
+    // merged with this patch, or the tier defaults for a new row) so a tier
+    // change can't leave higher caps behind.
+    {
+      const effectiveTier = patch.licenseTier
+        || tierDecision.createTier
+        || existingConfigRow?.licence_tier;
+      const baseline = existingConfigRow
+        ? {
+          adminUserLimit: existingConfigRow.admin_user_limit,
+          assessmentsIncluded: existingConfigRow.assessments_included,
+          respondentCapPerAssessment: existingConfigRow.respondent_cap_per_assessment,
+        }
+        : (() => {
+          const d = LicenseConfig.defaultsForTier(effectiveTier);
+          return {
+            adminUserLimit: d.adminUserLimit,
+            assessmentsIncluded: d.assessmentsIncluded,
+            respondentCapPerAssessment: d.respondentCap,
+          };
+        })();
+      const pick = (key) => (Object.prototype.hasOwnProperty.call(patch, key) ? patch[key] : baseline[key]);
+      const limitsError = LicenseConfig.validateLimitsForTier(effectiveTier, {
+        adminUserLimit: pick('adminUserLimit'),
+        assessmentsIncluded: pick('assessmentsIncluded'),
+        respondentCapPerAssessment: pick('respondentCapPerAssessment'),
+      });
+      if (limitsError) return res.status(400).json({ error: limitsError });
+    }
     // Ensure a row exists, created at the explicitly chosen tier (never a
     // silent Practitioner default for a client org).
     if (tierDecision.createTier) {
@@ -2721,14 +2747,37 @@ export function registerPlatformOrgRoutes(router) {
             && !LicenseConfig.tierAllowedForOrgKind(org.kind, oldValue)
           ) {
             return res.status(400).json({
-              error: 'This revert would put a client organisation on a Practitioner licence. Choose an Enterprise size instead.',
+              error: 'This revert would put a client organisation on a Practitioner licence. Use the Enterprise licence instead.',
             });
+          }
+          // History can hold a retired Enterprise size or a value above
+          // today's tier maximums; map/validate before restoring it.
+          const revertValue = fieldName === 'licenseTier'
+            ? LicenseConfig.normaliseLicenceTier(oldValue)
+            : oldValue;
+          if (['licenseTier', 'adminUserLimit', 'assessmentsIncluded', 'respondentCapPerAssessment'].includes(fieldName)) {
+            const current = await LicenseConfig.getForOrganization(org.id);
+            const limits = current
+              ? {
+                adminUserLimit: current.admin_user_limit,
+                assessmentsIncluded: current.assessments_included,
+                respondentCapPerAssessment: current.respondent_cap_per_assessment,
+              }
+              : {};
+            const tierForCheck = fieldName === 'licenseTier'
+              ? revertValue
+              : (current?.licence_tier || LicenseConfig.defaultTierForOrgKind(org.kind));
+            const limitsError = LicenseConfig.validateLimitsForTier(
+              tierForCheck,
+              fieldName === 'licenseTier' ? limits : { [fieldName]: revertValue }
+            );
+            if (limitsError) return res.status(400).json({ error: `This revert is outside the licence limits. ${limitsError}` });
           }
           await LicenseConfig.createDefaultForLicensee(org.id, {
             tier: LicenseConfig.defaultTierForOrgKind(org.kind),
           });
           const beforeConfigRow = await LicenseConfig.getForOrganization(org.id);
-          const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: oldValue });
+          const updated = await LicenseConfig.updateForOrganization(org.id, { [fieldName]: revertValue });
           updatedEntityId = org.id;
           fieldChanges = diffFields(
             LicenseConfig.publicLicenseConfig(beforeConfigRow) || {},

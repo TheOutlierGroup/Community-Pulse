@@ -192,7 +192,7 @@ export async function refundAssessmentForLicensee({
  * otherwise we fall back to the parent licensee's
  * respondent_cap_per_assessment. Returns null when no cap applies (e.g.
  * platform-direct client with no licensee parent and no per-session
- * override, or enterprise_unlimited tier with no licensee cap set).
+ * override, or a legacy licence row with no cap set).
  */
 export async function effectiveRespondentCapForSession(session, options = {}) {
   if (!session) return null;

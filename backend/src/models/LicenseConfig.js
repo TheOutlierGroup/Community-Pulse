@@ -1,20 +1,62 @@
 import { query } from '../config/database.js';
 
-export const LICENSE_TIERS = [
-  'practitioner',
-  'enterprise_mid',
-  'enterprise_large',
-  'enterprise_unlimited',
-];
+export const LICENSE_TIERS = ['practitioner', 'enterprise'];
+
+// Retired Enterprise sizes. Migration 090 folds every stored row into
+// 'enterprise'; this list only lets older audit history (field reverts)
+// map onto the single tier instead of failing validation.
+export const LEGACY_ENTERPRISE_TIERS = ['enterprise_mid', 'enterprise_large', 'enterprise_unlimited'];
 
 export const LICENSE_STATUSES = ['active', 'suspended', 'expired'];
 
+// Each tier's standard limits are also its maximums: an admin may set a
+// licence lower than these, never higher, and there is no unlimited
+// option. Practitioner is double Enterprise.
 const TIER_DEFAULTS = {
-  practitioner: { adminUserLimit: 5, assessmentsIncluded: 4, respondentCap: 50 },
-  enterprise_mid: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
-  enterprise_large: { adminUserLimit: 25, assessmentsIncluded: 40, respondentCap: 1000 },
-  enterprise_unlimited: { adminUserLimit: 100, assessmentsIncluded: 0, respondentCap: null },
+  practitioner: { adminUserLimit: 20, assessmentsIncluded: 24, respondentCap: 500 },
+  enterprise: { adminUserLimit: 10, assessmentsIncluded: 12, respondentCap: 250 },
 };
+
+export function normaliseLicenceTier(tier) {
+  if (tier == null) return tier;
+  const t = String(tier).trim();
+  return LEGACY_ENTERPRISE_TIERS.includes(t) ? 'enterprise' : t;
+}
+
+export function tierMaxLimits(tier) {
+  return TIER_DEFAULTS[normaliseLicenceTier(tier)] || null;
+}
+
+/**
+ * Checks the caps a licence would end up with against its tier's maximums.
+ * `limits` holds the resulting adminUserLimit / assessmentsIncluded /
+ * respondentCapPerAssessment (existing row merged with the patch). Returns
+ * an error string, or null when the caps are within the tier.
+ */
+export function validateLimitsForTier(tier, limits = {}) {
+  const max = tierMaxLimits(tier);
+  if (!max) return `licenseTier must be one of: ${LICENSE_TIERS.join(', ')}`;
+  const label = normaliseLicenceTier(tier) === 'practitioner' ? 'Practitioner' : 'Enterprise';
+  const { adminUserLimit, assessmentsIncluded, respondentCapPerAssessment } = limits;
+  if (adminUserLimit != null && adminUserLimit > max.adminUserLimit) {
+    return `${label} licences allow at most ${max.adminUserLimit} admin users.`;
+  }
+  if (assessmentsIncluded != null) {
+    if (assessmentsIncluded < 1) {
+      return `Assessments included must be between 1 and ${max.assessmentsIncluded}; unlimited assessments are no longer offered.`;
+    }
+    if (assessmentsIncluded > max.assessmentsIncluded) {
+      return `${label} licences allow at most ${max.assessmentsIncluded} assessments.`;
+    }
+  }
+  if (respondentCapPerAssessment === null) {
+    return `Respondent cap per assessment is required (at most ${max.respondentCap}).`;
+  }
+  if (respondentCapPerAssessment != null && respondentCapPerAssessment > max.respondentCap) {
+    return `${label} licences allow at most ${max.respondentCap} respondents per assessment.`;
+  }
+  return null;
+}
 
 export function defaultsForTier(tier) {
   return TIER_DEFAULTS[tier] || TIER_DEFAULTS.practitioner;
@@ -25,10 +67,11 @@ export function defaultsForTier(tier) {
 // tier; defaulting it to Practitioner is what left new Rhythm Engine
 // clients showing the wrong licence until someone changed it by hand.
 export function defaultTierForOrgKind(kind) {
-  return kind === 'client' ? 'enterprise_mid' : 'practitioner';
+  return kind === 'client' ? 'enterprise' : 'practitioner';
 }
 
-export function tierAllowedForOrgKind(kind, tier) {
+export function tierAllowedForOrgKind(kind, rawTier) {
+  const tier = normaliseLicenceTier(rawTier);
   if (!LICENSE_TIERS.includes(tier)) return false;
   if (kind === 'client') return tier !== 'practitioner';
   return true;
@@ -42,23 +85,23 @@ export function tierAllowedForOrgKind(kind, tier) {
  *
  * A client org with no licence row yet must name its tier explicitly:
  * there is no silent default, so the first save is always a deliberate
- * choice of Enterprise size.
+ * choice of the Enterprise licence.
  */
 export function resolveLicenceTierForSave({ orgKind, hasExistingRow, requestedTier }) {
   const requested = requestedTier == null || requestedTier === ''
     ? null
-    : String(requestedTier).trim();
+    : normaliseLicenceTier(requestedTier);
   if (requested != null && !LICENSE_TIERS.includes(requested)) {
     return { error: `licenseTier must be one of: ${LICENSE_TIERS.join(', ')}` };
   }
   if (requested != null && !tierAllowedForOrgKind(orgKind, requested)) {
     return {
-      error: 'A client organisation cannot hold a Practitioner licence. Choose an Enterprise licence size.',
+      error: 'A client organisation cannot hold a Practitioner licence. Choose the Enterprise licence.',
     };
   }
   if (hasExistingRow) return { createTier: null };
   if (orgKind === 'client' && requested == null) {
-    return { error: 'Choose an Enterprise licence size for this client before saving its licence.' };
+    return { error: 'Choose the Enterprise licence for this client before saving its licence.' };
   }
   return { createTier: requested || defaultTierForOrgKind(orgKind) };
 }
@@ -261,8 +304,9 @@ export async function incrementAssessmentsConsumed(organizationId, by = 1) {
 }
 
 export function isUnlimitedAssessments(row) {
-  // assessments_included = 0 is the encoded "unlimited" marker, used by
-  // enterprise_unlimited tier and any legacy row that hasn't been sized.
+  // assessments_included = 0 is the legacy "unlimited" marker. No tier
+  // offers unlimited any more (migration 090 sized every row); this stays
+  // for a missing row, which is never metered.
   return !row || row.assessments_included == null || row.assessments_included === 0;
 }
 
