@@ -1296,6 +1296,35 @@ function normalizedGroupLevelLabelsFromSettings(settings) {
     .slice(0, 5);
 }
 
+// A downstream client's own Rhythm Engine contract dates, stored on its
+// organisation settings. Returns null when none have been set.
+function clientContractDatesFromSettings(settings) {
+  const raw = settings && typeof settings === 'object' ? settings.rhythmEngineContract : null;
+  if (!raw || typeof raw !== 'object') return null;
+  const start = raw.start || null;
+  const end = raw.end || null;
+  if (!start && !end) return null;
+  return { start, end };
+}
+
+function parseContractDatesBody(body) {
+  const read = (key) => {
+    const v = body[key];
+    if (v == null || v === '') return { value: null };
+    const d = new Date(String(v));
+    if (Number.isNaN(d.getTime())) return { error: `${key} must be a date` };
+    return { value: d.toISOString() };
+  };
+  const s = read('contractStart');
+  if (s.error) return { error: s.error };
+  const e = read('contractEnd');
+  if (e.error) return { error: e.error };
+  if (s.value && e.value && new Date(e.value) < new Date(s.value)) {
+    return { error: 'Contract end must be on or after the contract start.' };
+  }
+  return { start: s.value, end: e.value };
+}
+
 export function registerPlatformOrgRoutes(router) {
   // PT-04: was a local role-only gate shadowing the shared middleware of
   // the same name. Uses the shared gate (role + platform-admin MFA) so
@@ -2467,12 +2496,17 @@ export function registerPlatformOrgRoutes(router) {
     if (org.kind === 'licensee') {
       licenseConfig = await LicenseConfig.publicForOrganization(org.id);
     } else if (org.kind === 'client' && org.parent_organization_id) {
-      // A downstream client doesn't carry its own contract — it lives on
-      // the Practitioner (licensee) it's provisioned under (Rhythm Engine
-      // Pre/Post checkpoint dates are sourced from this parent contract).
+      // A downstream client's licence (limits, quota) lives on the
+      // Practitioner it's provisioned under. Its Rhythm Engine contract
+      // dates (which drive Pre/Post) are its own, stored on the client;
+      // until they're set it falls back to the Practitioner's dates.
       const parentLicensee = await getParentLicenseeForClient(org);
       if (parentLicensee) {
         licenseConfig = await LicenseConfig.publicForOrganization(parentLicensee.id);
+        const own = clientContractDatesFromSettings(org.settings);
+        if (licenseConfig && own) {
+          licenseConfig = { ...licenseConfig, contractStart: own.start, contractEnd: own.end };
+        }
       }
     } else if (org.kind === 'client' && !org.parent_organization_id) {
       // A standalone "Enterprise" client carries its own licence directly —
@@ -2481,6 +2515,63 @@ export function registerPlatformOrgRoutes(router) {
       licenseConfig = await LicenseConfig.publicForOrganization(org.id);
     }
     res.json({ organization: org, licenseConfig });
+  });
+
+  // Rhythm Engine contract dates (drive the Pre and Post checkpoints).
+  // - Client under a Practitioner: stored on the client itself, so each
+  //   client has its own dates. Editable by Outlier admins and by the
+  //   parent Practitioner's admins.
+  // - Standalone client or Practitioner: the licence contract dates,
+  //   Outlier admins only (same as the Licence panel).
+  router.patch('/organizations/:id/contract-dates', requirePlatformAdminRole, async (req, res) => {
+    const org = await assertClientOrganizationPlatformForUser(req.params.id, req.user);
+    if (!org) return res.status(404).json({ error: 'Organization not found' });
+    const parsed = parseContractDatesBody(req.body || {});
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const { start, end } = parsed;
+
+    const parentLicensee = org.kind === 'client' && org.parent_organization_id
+      ? await getParentLicenseeForClient(org)
+      : null;
+    if (parentLicensee) {
+      const before = clientContractDatesFromSettings(org.settings);
+      await Organization.updateOrganizationSettings(org.id, {
+        rhythmEngineContract: { start, end },
+      });
+      auditFromRequest(req)({
+        action: AUDIT_ACTIONS.ORG_UPDATE,
+        targetType: 'organization',
+        targetId: org.id,
+        targetOrganizationId: org.id,
+        metadata: {
+          settingsKeys: ['rhythmEngineContract'],
+          fieldChanges: {
+            contractStart: { from: before?.start ?? null, to: start },
+            contractEnd: { from: before?.end ?? null, to: end },
+          },
+        },
+      });
+      return res.json({ contractStart: start, contractEnd: end });
+    }
+
+    if (req.workspaceOrganization?.kind !== 'platform') {
+      return res.status(403).json({ error: 'Only Outlier admins can change this licence\'s contract dates' });
+    }
+    const existing = await LicenseConfig.getForOrganization(org.id);
+    if (!existing) {
+      return res.status(400).json({
+        error: 'This client has no Rhythm Engine licence yet. Set up its licence in Settings first.',
+      });
+    }
+    const updated = await LicenseConfig.updateForOrganization(org.id, { contractStart: start, contractEnd: end });
+    auditFromRequest(req)({
+      action: AUDIT_ACTIONS.LICENCE_CONFIG_UPDATE,
+      targetType: 'licence_config',
+      targetId: org.id,
+      targetOrganizationId: org.id,
+      metadata: { patchedFields: ['contractStart', 'contractEnd'] },
+    });
+    return res.json({ contractStart: updated?.contract_start ?? start, contractEnd: updated?.contract_end ?? end });
   });
 
   router.patch('/organizations/:id/licence-config', requirePlatformAdminRole, async (req, res) => {
@@ -2504,7 +2595,6 @@ export function registerPlatformOrgRoutes(router) {
       'respondentCapPerAssessment',
       'respondentPool',
       'adminUserLimit',
-      'benchmarkAccess',
       'onboardingFeePaid',
       'notes',
       'brandDisplayName',

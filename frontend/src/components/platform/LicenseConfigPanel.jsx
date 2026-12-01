@@ -61,7 +61,6 @@ export default function LicenseConfigPanel({
   const [assessmentsConsumed, setAssessmentsConsumed] = useState('0');
   const [respondentCap, setRespondentCap] = useState('');
   const [respondentPool, setRespondentPool] = useState('');
-  const [benchmarkAccess, setBenchmarkAccess] = useState(false);
   const [onboardingFeePaid, setOnboardingFeePaid] = useState(false);
   const [notes, setNotes] = useState('');
   const [brandDisplayName, setBrandDisplayName] = useState('');
@@ -114,7 +113,6 @@ export default function LicenseConfigPanel({
         : String(licenseConfig.respondentCapPerAssessment)
     );
     setRespondentPool(licenseConfig?.respondentPool == null ? '' : String(licenseConfig.respondentPool));
-    setBenchmarkAccess(Boolean(licenseConfig?.benchmarkAccess));
     setOnboardingFeePaid(Boolean(licenseConfig?.onboardingFeePaid));
     setNotes(licenseConfig?.notes || '');
     setBrandDisplayName(licenseConfig?.brandDisplayName || '');
@@ -159,7 +157,6 @@ export default function LicenseConfigPanel({
         ...(isPractitioner
           ? { respondentPool: respondentPool === '' ? null : Number.parseInt(respondentPool, 10) }
           : { respondentCapPerAssessment: respondentCap === '' ? null : Number.parseInt(respondentCap, 10) }),
-        benchmarkAccess,
         onboardingFeePaid,
         notes,
         brandDisplayName: brandDisplayName.trim() || null,
@@ -374,15 +371,6 @@ export default function LicenseConfigPanel({
           </div>
         </div>
         <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <input
-              type="checkbox"
-              checked={benchmarkAccess}
-              onChange={(e) => setBenchmarkAccess(e.target.checked)}
-              disabled={busy}
-            />
-            Benchmark access
-          </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <input
               type="checkbox"
