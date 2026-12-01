@@ -10,6 +10,7 @@ import * as Organization from '../../models/Organization.js';
 import * as User from '../../models/User.js';
 import * as Invite from '../../models/Invite.js';
 import * as LicenseConfig from '../../models/LicenseConfig.js';
+import { resolveBrandForOrganization } from '../../services/licenseeBrand.js';
 import { checkAdminLimit, getPractitionerLicenceUsage } from '../../services/licenceLimits.js';
 import * as PasswordResetToken from '../../models/PasswordResetToken.js';
 import * as PulseSession from '../../models/PulseSession.js';
@@ -68,6 +69,7 @@ import {
 } from '../../services/confidentialityMinimum.js';
 import {
   brandTheme,
+  readableTextColor,
   isEventModeActive,
   adminEventModePayload,
   eventModeInviteBlock,
@@ -1325,6 +1327,29 @@ function parseContractDatesBody(body) {
     return { error: 'Contract end must be on or after the contract start.' };
   }
   return { start: s.value, end: e.value };
+}
+
+/**
+ * White-label details for a Practitioner's client's invite emails: the
+ * Practitioner's logo (used when the client has none), display name
+ * ("Powered by" line) and primary colour (CTA button). Empty when the
+ * client is not under a Practitioner or white-label is switched off.
+ */
+async function practitionerInviteBranding(org) {
+  try {
+    const brand = await resolveBrandForOrganization(org);
+    if (!brand || brand.source !== 'licensee_parent_for_downstream') return {};
+    const licensee = await Organization.getOrganization(brand.licenseeOrganizationId);
+    return {
+      practitionerLogoFilename: licensee?.company_logo_filename || null,
+      practitionerName: brand.displayName || null,
+      practitionerColor: brand.primaryColor || null,
+      practitionerTextColor: brand.primaryColor ? readableTextColor(brand.primaryColor) : null,
+    };
+  } catch (e) {
+    console.error('Could not resolve Practitioner branding for an invite:', e);
+    return {};
+  }
 }
 
 export function registerPlatformOrgRoutes(router) {
@@ -5298,6 +5323,7 @@ export function registerPlatformOrgRoutes(router) {
       ? `${pulseBaseUrl}/rhythm-engine/${inviteStage}/link/test-link`
       : `https://app.employeepulse.app/rhythm-engine/${inviteStage}/link/test-link`;
     const dueDate = pulseInviteDueDateForScope(org.settings, timepointPhase, duringSessionId);
+    const testBranding = await practitionerInviteBranding(org);
     try {
       await sendPulseInviteEmail(targetEmail, displayName || 'Test recipient', testLink, org.name, {
         audience,
@@ -5307,6 +5333,10 @@ export function registerPlatformOrgRoutes(router) {
         contactInfo: org.report_contact,
         clientLogoFilename: org.company_logo_filename,
         clientLogoAlt: org.name,
+        practitionerLogoFilename: testBranding.practitionerLogoFilename,
+        practitionerName: testBranding.practitionerName,
+        buttonColor: testBranding.practitionerColor || null,
+        buttonTextColor: testBranding.practitionerTextColor || null,
       });
     } catch (e) {
       const details = String(e?.message || '').slice(0, 500);
@@ -5498,6 +5528,7 @@ export function registerPlatformOrgRoutes(router) {
       }
     }
     const inviteTheme = isEventModeActive(org) ? brandTheme(org.settings?.eventMode) : null;
+    const inviteBranding = await practitionerInviteBranding(org);
     try {
       await sendPulseInviteEmail(invite.email, invite.display_name, linkUrl, org.name, {
         audience,
@@ -5508,8 +5539,11 @@ export function registerPlatformOrgRoutes(router) {
         clientLogoFilename: org.company_logo_filename,
         clientLogoAlt: org.name,
         minGroupSize,
-        buttonColor: inviteTheme?.primaryColor || null,
-        buttonTextColor: inviteTheme?.onPrimary || null,
+        practitionerLogoFilename: inviteBranding.practitionerLogoFilename,
+        practitionerName: inviteBranding.practitionerName,
+        // Event mode colours win; otherwise the Practitioner's colour.
+        buttonColor: inviteTheme?.primaryColor || inviteBranding.practitionerColor || null,
+        buttonTextColor: inviteTheme?.onPrimary || inviteBranding.practitionerTextColor || null,
       });
     } catch (e) {
       console.error('Rhythm Engine link invite send failed:', e);

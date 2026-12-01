@@ -419,11 +419,27 @@ export async function sendPulseInviteEmail(to, displayName, pulseUrl, organizati
   // Restore the client logo from the database if this service's disk
   // does not have it (CRM and Rhythm Engine services have separate disks).
   if (options?.clientLogoFilename) await ensureOrgLogoLocal(options.clientLogoFilename);
+  if (options?.practitionerLogoFilename) await ensureOrgLogoLocal(options.practitionerLogoFilename);
+  // Logo order: the client's own logo; else, for a Practitioner's client,
+  // the Practitioner's logo (white-label); else the Rhythm Engine mark.
+  const practitionerName = String(options?.practitionerName || '').trim();
+  const fallbackLogo = options?.practitionerLogoFilename
+    ? () => buildClientEmailLogoParts(
+      options.practitionerLogoFilename,
+      practitionerName || 'Rhythm Engine',
+      buildRhythmEngineEmailLogoParts
+    )
+    : buildRhythmEngineEmailLogoParts;
   const { logoBlock, attachments } = buildClientEmailLogoParts(
     options?.clientLogoFilename,
     options?.clientLogoAlt || orgPlain,
-    buildRhythmEngineEmailLogoParts
+    fallbackLogo
   );
+  const poweredByBlock = practitionerName
+    ? `<p style="color: #888; font-size: 0.8rem; line-height: 1.5; text-align: center; margin-top: 1.5rem;">
+          Powered by ${escapeHtml(practitionerName)}
+        </p>`
+    : '';
   const { error } = await resend.emails.send({
     from: getResendFromAddress(),
     to,
@@ -437,6 +453,7 @@ export async function sendPulseInviteEmail(to, displayName, pulseUrl, organizati
           If the button does not work, copy and paste this URL into your browser:<br />
           <span style="word-break: break-all;">${escapeHtml(safePulseUrl)}</span>
         </p>
+        ${poweredByBlock}
       </div>
     `,
   });

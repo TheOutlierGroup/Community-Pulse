@@ -590,19 +590,19 @@ function sessionJsonForLink(session) {
       stage,
       copy,
       brand,
+      hasClientLogo: Boolean(req.pulseLinkOrganization?.company_logo_filename),
       eventMode: eventModeForLink(req.pulseLinkOrganization, audience, stage, minGroup, req.pulseLinkInvite),
     });
   });
 
   /**
-   * Event mode only: the client's own logo for the survey header. Scoped to
-   * a verified respondent token (never by organisation id), so it cannot be
-   * used to enumerate client logos, and it is unavailable outside Event mode
-   * so switching the toggle off restores today's exposure exactly.
+   * The client's own logo for the survey header (always, not only in Event
+   * mode). Scoped to a verified respondent token (never by organisation
+   * id), so it cannot be used to enumerate client logos.
    */
   router.get('/logo', requirePulseLink, async (req, res) => {
     const org = req.pulseLinkOrganization;
-    if (!isEventModeActive(org, env) || !org.company_logo_filename) return res.status(404).end();
+    if (!org?.company_logo_filename) return res.status(404).end();
     try {
       const safeName = path.basename(String(org.company_logo_filename));
       await ensureOrgLogoLocalFn(safeName);
