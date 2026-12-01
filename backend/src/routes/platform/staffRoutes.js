@@ -18,7 +18,7 @@ import {
   publicStaffUser,
   sendAvatarFileOr404,
 } from './shared.js';
-import { isResendConfigured, sendPlatformWelcomeEmail } from '../../services/email.js';
+import { isResendConfigured, sendPlatformWelcomeEmail, emailBrandForOrgKind } from '../../services/email.js';
 import { organizationHasEnterprisePortalTier } from '../../services/clientServices.js';
 import {
   requirePlatformOnlyUser,
@@ -312,7 +312,8 @@ export function registerPlatformStaffRoutes(router) {
           displayName,
           loginUrl,
           setPasswordUrl,
-          org?.name || 'Outlier'
+          org?.name || 'Outlier',
+          { brand: emailBrandForOrgKind(org?.kind) }
         );
         welcomeEmailSent = true;
       } catch (e) {
@@ -382,7 +383,8 @@ export function registerPlatformStaffRoutes(router) {
           displayName,
           loginUrl,
           setPasswordUrl,
-          org?.name || 'Outlier'
+          org?.name || 'Outlier',
+          { brand: emailBrandForOrgKind(org?.kind) }
         );
         welcomeEmailSent = true;
       } catch (e) {

@@ -15,6 +15,14 @@ const CLIENT_LOGO_CONTENT_ID = 'client-logo';
 
 const DEFAULT_FROM = 'Rhythm Engine <noreply@employeepulse.app>';
 
+export const EMAIL_BRAND_OUTLIER = 'outlier';
+export const EMAIL_BRAND_RHYTHM_ENGINE = 'rhythm-engine';
+
+/** Outlier's own staff get Outlier-branded account emails; everyone else Rhythm Engine. */
+export function emailBrandForOrgKind(kind) {
+  return kind === 'platform' ? EMAIL_BRAND_OUTLIER : EMAIL_BRAND_RHYTHM_ENGINE;
+}
+
 /** Resend `from`: RESEND_FROM_EMAIL (+ optional RESEND_FROM_NAME), else legacy EMAIL_FROM, else default. */
 export function getResendFromAddress() {
   const email = String(process.env.RESEND_FROM_EMAIL || '').trim();
@@ -468,7 +476,8 @@ export async function sendOrganizationInviteEmail(
   const greetingHtml = name ? `Hi ${escapeHtml(name)},` : 'Hi,';
   const orgPlain = organizationName ? String(organizationName).trim() : 'your organisation';
   const orgLabelHtml = escapeHtml(orgPlain);
-  const { logoBlock, attachments } = buildOutlierEmailLogoParts();
+  // Invitations into a client organisation are Rhythm Engine communications.
+  const { logoBlock, attachments } = buildRhythmEngineEmailLogoParts();
   const safeInvite = String(inviteUrl || '');
   const days = Number.isFinite(expiresInDays) ? Math.max(1, Math.round(expiresInDays)) : 14;
   const { error } = await resend.emails.send({
@@ -484,7 +493,7 @@ export async function sendOrganizationInviteEmail(
           ${greetingHtml}
         </p>
         <p style="color: #555; line-height: 1.6;">
-          You have been invited to join <strong>${orgLabelHtml}</strong>.
+          You have been invited to join <strong>${orgLabelHtml}</strong> on Rhythm Engine.
           Use <strong>Accept invitation</strong> below to set your password and
           finish creating your account. This link expires in ${days} days.
         </p>
@@ -525,14 +534,21 @@ export async function sendPlatformWelcomeEmail(
   displayName,
   loginUrl,
   setPasswordUrl,
-  organizationName
+  organizationName,
+  { brand = EMAIL_BRAND_OUTLIER } = {}
 ) {
   const resend = requireResend();
   const name = String(displayName || '').trim();
   const greetingHtml = name ? `Hi ${escapeHtml(name)},` : 'Hi,';
-  const orgPlain = organizationName ? String(organizationName).trim() : 'Outlier';
+  const isRhythmEngine = brand === EMAIL_BRAND_RHYTHM_ENGINE;
+  const productName = isRhythmEngine ? 'Rhythm Engine' : 'Outlier';
+  const orgPlain = organizationName ? String(organizationName).trim() : productName;
   const orgLabelHtml = escapeHtml(orgPlain);
-  const { logoBlock, attachments } = buildOutlierEmailLogoParts();
+  // Client and Practitioner users get Rhythm Engine branding; only
+  // Outlier's own staff get the Outlier mark.
+  const { logoBlock, attachments } = isRhythmEngine
+    ? buildRhythmEngineEmailLogoParts()
+    : buildOutlierEmailLogoParts();
   const safeLogin = String(loginUrl || '');
   const safeSetPw = String(setPasswordUrl || '');
   const { error } = await resend.emails.send({
@@ -548,7 +564,7 @@ export async function sendPlatformWelcomeEmail(
           ${greetingHtml}
         </p>
         <p style="color: #555; line-height: 1.6;">
-          You have been added to the <strong>${orgLabelHtml}</strong> team on Outlier.
+          You have been added to the <strong>${orgLabelHtml}</strong> team on ${productName}.
           Use <strong>Create password</strong> to set or update the password for this account
           (link expires in ${PLATFORM_WELCOME_TOKEN_DAYS} days), then use <strong>Sign in</strong>.
         </p>
@@ -594,12 +610,12 @@ export async function sendPlatformWelcomeEmail(
  */
 export function getLicenseeWelcomeEmailDefaultTemplate() {
   return {
-    subject: 'Welcome to Outlier — your licensee workspace is ready',
+    subject: 'Welcome to Rhythm Engine: your Practitioner workspace is ready',
     bodyHtml: [
-      '<h2 style="margin: 0 0 1rem;">Your licensee workspace is ready</h2>',
+      '<h2 style="margin: 0 0 1rem;">Your Practitioner workspace is ready</h2>',
       '<p style="color: #555; line-height: 1.6;">Hi {{name}},</p>',
       '<p style="color: #555; line-height: 1.6;">',
-      'Welcome to Outlier. Your <strong>{{licenseeName}}</strong> licensee workspace has been provisioned and is ready for you to start onboarding clients.',
+      'Welcome to Rhythm Engine. Your <strong>{{licenseeName}}</strong> Practitioner workspace has been set up and is ready for you to start onboarding clients.',
       '</p>',
       '<p style="color: #555; line-height: 1.6;">',
       'Use <strong>Create password</strong> below to set a password for your account (the link expires in {{tokenDays}} days), then use <strong>Sign in</strong> to access your workspace.',
@@ -678,7 +694,7 @@ export async function sendLicenseeWelcomeEmail(
     escapeValues: true,
   });
 
-  const { logoBlock, attachments } = buildOutlierEmailLogoParts();
+  const { logoBlock, attachments } = buildRhythmEngineEmailLogoParts();
 
   const ctaBlock = `
     <p style="margin: 1.5rem 0 0.25rem;">

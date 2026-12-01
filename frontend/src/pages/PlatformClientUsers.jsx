@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { isGuidedRhythmEngineClient } from '../utils/clientServices.js';
 import api from '../services/api.js';
 import { useAuth } from '../components/shared/Auth.jsx';
 import { useToast } from '../components/shared/ToastProvider.jsx';
@@ -16,6 +17,9 @@ export default function PlatformClientUsers() {
   const { org, orgId, clientLogoUrl } = useOutletContext();
   const { showToast } = useToast();
   const isLicensee = user?.organizationKind === 'licensee';
+  // Guided clients never sign in: hide sign-in, password and welcome-email
+  // controls, and add users without an invitation.
+  const noSignIn = isGuidedRhythmEngineClient(org);
   const isEnterpriseClientSelf = isEnterpriseClientSelfUser(user);
   const [orgUsers, setOrgUsers] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -149,7 +153,7 @@ export default function PlatformClientUsers() {
         lastName: editLast.trim(),
         email: editEmail.trim(),
         role: editRole,
-        loginEnabled: editLoginEnabled,
+        ...(noSignIn ? {} : { loginEnabled: editLoginEnabled }),
       });
       if (editAvatarFile) {
         const fd = new FormData();
@@ -300,13 +304,14 @@ export default function PlatformClientUsers() {
         orgId={orgId}
         onOpenEdit={openEditModal}
         onPurgeUser={purgeUser}
+        noSignIn={noSignIn}
       />
 
       <InviteUserModal
         open={modalOpen}
         error={modalOpen ? error : ''}
         busy={busy}
-        submitLabel={isLicensee ? 'Create user' : 'Create invite'}
+        submitLabel={isLicensee || noSignIn ? 'Create user' : 'Create invite'}
         inviteEmail={inviteEmail}
         inviteFirstName={inviteFirstName}
         inviteLastName={inviteLastName}
@@ -348,6 +353,7 @@ export default function PlatformClientUsers() {
         onSave={saveEditUser}
         onSetPassword={setPasswordForEditUser}
         onResendWelcomeEmail={resendWelcomeEmailForEditUser}
+        noSignIn={noSignIn}
         onConfirmRemoveAccess={confirmRemoveAccess}
         onConfirmReturnAccess={confirmReturnAccess}
       />

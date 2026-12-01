@@ -125,6 +125,16 @@ export function hasService(rawSettings, serviceId) {
   return normalizeServices(rawSettings).includes(id);
 }
 
+// A Guided client: standalone client org running Rhythm Engine on the
+// Guided (standard) portal. Outlier runs it, so its users never sign in.
+// Mirrors isGuidedRhythmEngineClient in backend/src/services/clientServices.js.
+export function isGuidedRhythmEngineClient(org) {
+  if (!org || org.kind !== 'client' || org.parent_organization_id) return false;
+  if (!hasService(org.settings, CLIENT_SERVICE_PULSE)) return false;
+  const tier = String(org.settings?.clientPortalTier || '').trim().toLowerCase();
+  return tier !== 'enterprise';
+}
+
 export function userHasService(user, serviceId) {
   const id = normalizeServiceId(serviceId);
   if (!id) return false;

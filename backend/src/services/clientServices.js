@@ -214,6 +214,17 @@ export function clientPortalTierFromOrganizationSettings(rawSettings) {
   return tier === CLIENT_PORTAL_TIER_ENTERPRISE ? CLIENT_PORTAL_TIER_ENTERPRISE : CLIENT_PORTAL_TIER_STANDARD;
 }
 
+/**
+ * A Guided client: a standalone client org running Rhythm Engine on the
+ * Guided (standard) portal. Outlier runs Rhythm Engine for it, so its users
+ * never sign in and get no welcome or invitation emails.
+ */
+export function isGuidedRhythmEngineClient(org) {
+  if (!org || org.kind !== 'client' || org.parent_organization_id) return false;
+  if (!organizationHasService(org.settings, CLIENT_SERVICE_PULSE)) return false;
+  return !organizationHasEnterprisePortalTier(org.settings);
+}
+
 export function organizationHasEnterprisePortalTier(rawSettings) {
   return clientPortalTierFromOrganizationSettings(rawSettings) === CLIENT_PORTAL_TIER_ENTERPRISE;
 }

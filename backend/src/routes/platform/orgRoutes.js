@@ -51,6 +51,7 @@ import {
   getPulseInviteDefaultTemplate,
   getLicenseeWelcomeEmailDefaultTemplate,
   sendPlatformWelcomeEmail,
+  EMAIL_BRAND_RHYTHM_ENGINE,
   sendLicenseeWelcomeEmail,
   sendPulseInviteEmail,
   normalizeInviteSubject,
@@ -146,6 +147,7 @@ import {
   LICENSEE_DOWNSTREAM_SERVICE_IDS,
   clientServiceCatalogFromPlatformSettings,
   clientPortalTierFromOrganizationSettings,
+  isGuidedRhythmEngineClient,
   normalizeClientServiceCatalog,
   organizationHasService,
   organizationVisibleToBusinessUnits,
@@ -1817,8 +1819,12 @@ export function registerPlatformOrgRoutes(router) {
       if (adminEmail && String(adminEmail).trim()) {
       let sendWelcomeEmail = parseMultipartBool(req.body.sendWelcomeEmail);
       let enableLogin = parseMultipartBool(req.body.enableLogin);
-      if (isLicenseeRequester) {
-        // Licensee-created client admins are intentionally non-login users.
+      // Licensee-created client admins are intentionally non-login users,
+      // and so are a Guided client's: Outlier runs Rhythm Engine for it.
+      const isGuidedCreate = createdKind === 'client'
+        && !parseMultipartBool(req.body.enterpriseLicence)
+        && organizationHasService(org.settings, CLIENT_SERVICE_PULSE);
+      if (isLicenseeRequester || isGuidedCreate) {
         sendWelcomeEmail = false;
         enableLogin = false;
       }
@@ -1874,8 +1880,9 @@ export function registerPlatformOrgRoutes(router) {
                 displayName,
                 loginUrl,
                 setPasswordUrl,
-                org.name
-              );
+                org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
+        );
             }
             welcomeEmailSent = true;
           } catch (e) {
@@ -2207,6 +2214,12 @@ export function registerPlatformOrgRoutes(router) {
       }
       patch.email = em;
     }
+    if (patch.loginEnabled === true || patch.loginEnabled === 'true') {
+      const targetOrg = await Organization.getOrganization(orgId);
+      if (isGuidedRhythmEngineClient(targetOrg)) {
+        return res.status(400).json({ error: 'Guided clients do not sign in, so login cannot be enabled.' });
+      }
+    }
     if (patch.role === 'admin' && target.role !== 'admin') {
       const limitError = await checkAdminLimit(orgId);
       if (limitError) return res.status(limitError.status).json({ error: limitError.error });
@@ -2278,7 +2291,9 @@ export function registerPlatformOrgRoutes(router) {
       return res.status(404).json({ error: 'Organization not found' });
     }
     const requesterOrg = req.workspaceOrganization;
-    const isLicenseeRequester = requesterOrg?.kind === 'licensee';
+    // Users added by a Practitioner to its clients, and users of a Guided
+    // client, never sign in: they are created without login or any email.
+    const isLicenseeRequester = requesterOrg?.kind === 'licensee' || isGuidedRhythmEngineClient(org);
     // Enterprise client self-service admins may only ever invite other
     // admins for this MVP — force the role regardless of what the request
     // body asks for. Staff/licensee callers keep the existing behaviour.
@@ -2345,8 +2360,9 @@ export function registerPlatformOrgRoutes(router) {
             displayName,
             loginUrl,
             setPasswordUrl,
-            org.name
-          );
+            org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
+        );
           welcomeEmailSent = true;
         } catch (e) {
           console.error('Client org user reactivation welcome email failed:', e);
@@ -2438,6 +2454,9 @@ export function registerPlatformOrgRoutes(router) {
       if (!org) {
         return res.status(404).json({ error: 'Organization not found' });
       }
+      if (isGuidedRhythmEngineClient(org)) {
+        return res.status(400).json({ error: 'Guided clients do not sign in, so no welcome email is sent.' });
+      }
       if (target.login_enabled === false) {
         return res.status(400).json({
           error: 'Login is disabled for this user; enable login before sending email.',
@@ -2472,7 +2491,8 @@ export function registerPlatformOrgRoutes(router) {
           displayName,
           loginUrl,
           setPasswordUrl,
-          org.name
+          org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
         );
         welcomeEmailSent = true;
       } catch (e) {
