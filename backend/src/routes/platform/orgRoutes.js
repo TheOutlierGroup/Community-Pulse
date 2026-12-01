@@ -2595,7 +2595,6 @@ export function registerPlatformOrgRoutes(router) {
       'respondentCapPerAssessment',
       'respondentPool',
       'adminUserLimit',
-      'onboardingFeePaid',
       'notes',
       'brandDisplayName',
       'brandPrimaryColor',
