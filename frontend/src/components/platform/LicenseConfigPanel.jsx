@@ -61,7 +61,6 @@ export default function LicenseConfigPanel({
   const [assessmentsConsumed, setAssessmentsConsumed] = useState('0');
   const [respondentCap, setRespondentCap] = useState('');
   const [respondentPool, setRespondentPool] = useState('');
-  const [onboardingFeePaid, setOnboardingFeePaid] = useState(false);
   const [notes, setNotes] = useState('');
   const [brandDisplayName, setBrandDisplayName] = useState('');
   const [brandPrimaryColor, setBrandPrimaryColor] = useState('');
@@ -113,7 +112,6 @@ export default function LicenseConfigPanel({
         : String(licenseConfig.respondentCapPerAssessment)
     );
     setRespondentPool(licenseConfig?.respondentPool == null ? '' : String(licenseConfig.respondentPool));
-    setOnboardingFeePaid(Boolean(licenseConfig?.onboardingFeePaid));
     setNotes(licenseConfig?.notes || '');
     setBrandDisplayName(licenseConfig?.brandDisplayName || '');
     setBrandPrimaryColor(licenseConfig?.brandPrimaryColor || '');
@@ -157,7 +155,6 @@ export default function LicenseConfigPanel({
         ...(isPractitioner
           ? { respondentPool: respondentPool === '' ? null : Number.parseInt(respondentPool, 10) }
           : { respondentCapPerAssessment: respondentCap === '' ? null : Number.parseInt(respondentCap, 10) }),
-        onboardingFeePaid,
         notes,
         brandDisplayName: brandDisplayName.trim() || null,
         brandPrimaryColor: brandPrimaryColor.trim() || null,
@@ -369,17 +366,6 @@ export default function LicenseConfigPanel({
               disabled={busy}
             />
           </div>
-        </div>
-        <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <input
-              type="checkbox"
-              checked={onboardingFeePaid}
-              onChange={(e) => setOnboardingFeePaid(e.target.checked)}
-              disabled={busy}
-            />
-            Onboarding fee paid
-          </label>
         </div>
         <div className="field" style={{ marginTop: '0.75rem' }}>
           <label htmlFor="lc-notes">Notes (internal)</label>

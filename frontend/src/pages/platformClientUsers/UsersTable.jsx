@@ -8,6 +8,7 @@ export default function UsersTable({
   orgId,
   onOpenEdit,
   onPurgeUser,
+  noSignIn = false,
 }) {
   return (
     <div className="card platform-users-card" style={{ marginTop: '1rem' }}>
@@ -18,7 +19,7 @@ export default function UsersTable({
               <th scope="col">Name</th>
               <th scope="col">Email</th>
               <th scope="col">User type</th>
-              <th scope="col">Sign-in</th>
+              {!noSignIn && <th scope="col">Sign-in</th>}
               <th scope="col">Joined</th>
               <th scope="col" />
             </tr>
@@ -72,9 +73,11 @@ export default function UsersTable({
                       </span>
                     )}
                   </td>
-                  <td className="muted" style={{ fontSize: '0.9rem' }}>
-                    {u.loginEnabled === false ? 'Off' : 'On'}
-                  </td>
+                  {!noSignIn && (
+                    <td className="muted" style={{ fontSize: '0.9rem' }}>
+                      {u.loginEnabled === false ? 'Off' : 'On'}
+                    </td>
+                  )}
                   <td className="muted" style={{ fontSize: '0.9rem' }}>
                     {formatJoinedDate(u.createdAt)}
                   </td>

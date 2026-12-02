@@ -52,6 +52,9 @@ export default function NewClientModal({
   // Enterprise client with its own licence, or (accounts that can create
   // Practitioners only) a Practitioner (licensee) shell.
   const [rhythmEngineMode, setRhythmEngineMode] = useState(null);
+  // Guided clients never sign in (Outlier runs Rhythm Engine for them), so
+  // the first admin gets no login and no welcome email.
+  const isGuidedChoice = rhythmEngineMode === 'guided';
 
   useEffect(() => {
     if (!open) return;
@@ -113,7 +116,7 @@ export default function NewClientModal({
       if (fields.adminEmail.trim()) fd.append('adminEmail', fields.adminEmail.trim());
       if (fields.adminFirstName.trim()) fd.append('adminFirstName', fields.adminFirstName.trim());
       if (fields.adminLastName.trim()) fd.append('adminLastName', fields.adminLastName.trim());
-      if (fields.adminEmail.trim() && !isLicensee) {
+      if (fields.adminEmail.trim() && !isLicensee && !isGuidedChoice) {
         fd.append('sendWelcomeEmail', sendWelcomeEmail ? 'true' : 'false');
         fd.append('enableLogin', enableLogin ? 'true' : 'false');
       }
@@ -221,7 +224,7 @@ export default function NewClientModal({
               </div>
             </div>
           </fieldset>
-          {!isLicensee ? (
+          {!isLicensee && !isGuidedChoice ? (
             <div className="field">
               <p className="muted" style={{ fontSize: '0.85rem', margin: '0 0 0.5rem' }}>
                 First admin options (when email is set)

@@ -10,6 +10,7 @@ import * as Organization from '../../models/Organization.js';
 import * as User from '../../models/User.js';
 import * as Invite from '../../models/Invite.js';
 import * as LicenseConfig from '../../models/LicenseConfig.js';
+import { resolveBrandForOrganization } from '../../services/licenseeBrand.js';
 import { checkAdminLimit, getPractitionerLicenceUsage } from '../../services/licenceLimits.js';
 import * as PasswordResetToken from '../../models/PasswordResetToken.js';
 import * as PulseSession from '../../models/PulseSession.js';
@@ -51,6 +52,7 @@ import {
   getPulseInviteDefaultTemplate,
   getLicenseeWelcomeEmailDefaultTemplate,
   sendPlatformWelcomeEmail,
+  EMAIL_BRAND_RHYTHM_ENGINE,
   sendLicenseeWelcomeEmail,
   sendPulseInviteEmail,
   normalizeInviteSubject,
@@ -67,6 +69,7 @@ import {
 } from '../../services/confidentialityMinimum.js';
 import {
   brandTheme,
+  readableTextColor,
   isEventModeActive,
   adminEventModePayload,
   eventModeInviteBlock,
@@ -146,6 +149,7 @@ import {
   LICENSEE_DOWNSTREAM_SERVICE_IDS,
   clientServiceCatalogFromPlatformSettings,
   clientPortalTierFromOrganizationSettings,
+  isGuidedRhythmEngineClient,
   normalizeClientServiceCatalog,
   organizationHasService,
   organizationVisibleToBusinessUnits,
@@ -1325,6 +1329,29 @@ function parseContractDatesBody(body) {
   return { start: s.value, end: e.value };
 }
 
+/**
+ * White-label details for a Practitioner's client's invite emails: the
+ * Practitioner's logo (used when the client has none), display name
+ * ("Powered by" line) and primary colour (CTA button). Empty when the
+ * client is not under a Practitioner or white-label is switched off.
+ */
+async function practitionerInviteBranding(org) {
+  try {
+    const brand = await resolveBrandForOrganization(org);
+    if (!brand || brand.source !== 'licensee_parent_for_downstream') return {};
+    const licensee = await Organization.getOrganization(brand.licenseeOrganizationId);
+    return {
+      practitionerLogoFilename: licensee?.company_logo_filename || null,
+      practitionerName: brand.displayName || null,
+      practitionerColor: brand.primaryColor || null,
+      practitionerTextColor: brand.primaryColor ? readableTextColor(brand.primaryColor) : null,
+    };
+  } catch (e) {
+    console.error('Could not resolve Practitioner branding for an invite:', e);
+    return {};
+  }
+}
+
 export function registerPlatformOrgRoutes(router) {
   // PT-04: was a local role-only gate shadowing the shared middleware of
   // the same name. Uses the shared gate (role + platform-admin MFA) so
@@ -1817,8 +1844,12 @@ export function registerPlatformOrgRoutes(router) {
       if (adminEmail && String(adminEmail).trim()) {
       let sendWelcomeEmail = parseMultipartBool(req.body.sendWelcomeEmail);
       let enableLogin = parseMultipartBool(req.body.enableLogin);
-      if (isLicenseeRequester) {
-        // Licensee-created client admins are intentionally non-login users.
+      // Licensee-created client admins are intentionally non-login users,
+      // and so are a Guided client's: Outlier runs Rhythm Engine for it.
+      const isGuidedCreate = createdKind === 'client'
+        && !parseMultipartBool(req.body.enterpriseLicence)
+        && organizationHasService(org.settings, CLIENT_SERVICE_PULSE);
+      if (isLicenseeRequester || isGuidedCreate) {
         sendWelcomeEmail = false;
         enableLogin = false;
       }
@@ -1874,8 +1905,9 @@ export function registerPlatformOrgRoutes(router) {
                 displayName,
                 loginUrl,
                 setPasswordUrl,
-                org.name
-              );
+                org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
+        );
             }
             welcomeEmailSent = true;
           } catch (e) {
@@ -2207,6 +2239,12 @@ export function registerPlatformOrgRoutes(router) {
       }
       patch.email = em;
     }
+    if (patch.loginEnabled === true || patch.loginEnabled === 'true') {
+      const targetOrg = await Organization.getOrganization(orgId);
+      if (isGuidedRhythmEngineClient(targetOrg)) {
+        return res.status(400).json({ error: 'Guided clients do not sign in, so login cannot be enabled.' });
+      }
+    }
     if (patch.role === 'admin' && target.role !== 'admin') {
       const limitError = await checkAdminLimit(orgId);
       if (limitError) return res.status(limitError.status).json({ error: limitError.error });
@@ -2278,7 +2316,9 @@ export function registerPlatformOrgRoutes(router) {
       return res.status(404).json({ error: 'Organization not found' });
     }
     const requesterOrg = req.workspaceOrganization;
-    const isLicenseeRequester = requesterOrg?.kind === 'licensee';
+    // Users added by a Practitioner to its clients, and users of a Guided
+    // client, never sign in: they are created without login or any email.
+    const isLicenseeRequester = requesterOrg?.kind === 'licensee' || isGuidedRhythmEngineClient(org);
     // Enterprise client self-service admins may only ever invite other
     // admins for this MVP — force the role regardless of what the request
     // body asks for. Staff/licensee callers keep the existing behaviour.
@@ -2345,8 +2385,9 @@ export function registerPlatformOrgRoutes(router) {
             displayName,
             loginUrl,
             setPasswordUrl,
-            org.name
-          );
+            org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
+        );
           welcomeEmailSent = true;
         } catch (e) {
           console.error('Client org user reactivation welcome email failed:', e);
@@ -2438,6 +2479,9 @@ export function registerPlatformOrgRoutes(router) {
       if (!org) {
         return res.status(404).json({ error: 'Organization not found' });
       }
+      if (isGuidedRhythmEngineClient(org)) {
+        return res.status(400).json({ error: 'Guided clients do not sign in, so no welcome email is sent.' });
+      }
       if (target.login_enabled === false) {
         return res.status(400).json({
           error: 'Login is disabled for this user; enable login before sending email.',
@@ -2472,7 +2516,8 @@ export function registerPlatformOrgRoutes(router) {
           displayName,
           loginUrl,
           setPasswordUrl,
-          org.name
+          org.name,
+          { brand: EMAIL_BRAND_RHYTHM_ENGINE }
         );
         welcomeEmailSent = true;
       } catch (e) {
@@ -2595,7 +2640,6 @@ export function registerPlatformOrgRoutes(router) {
       'respondentCapPerAssessment',
       'respondentPool',
       'adminUserLimit',
-      'onboardingFeePaid',
       'notes',
       'brandDisplayName',
       'brandPrimaryColor',
@@ -5279,6 +5323,7 @@ export function registerPlatformOrgRoutes(router) {
       ? `${pulseBaseUrl}/rhythm-engine/${inviteStage}/link/test-link`
       : `https://app.employeepulse.app/rhythm-engine/${inviteStage}/link/test-link`;
     const dueDate = pulseInviteDueDateForScope(org.settings, timepointPhase, duringSessionId);
+    const testBranding = await practitionerInviteBranding(org);
     try {
       await sendPulseInviteEmail(targetEmail, displayName || 'Test recipient', testLink, org.name, {
         audience,
@@ -5288,6 +5333,10 @@ export function registerPlatformOrgRoutes(router) {
         contactInfo: org.report_contact,
         clientLogoFilename: org.company_logo_filename,
         clientLogoAlt: org.name,
+        practitionerLogoFilename: testBranding.practitionerLogoFilename,
+        practitionerName: testBranding.practitionerName,
+        buttonColor: testBranding.practitionerColor || null,
+        buttonTextColor: testBranding.practitionerTextColor || null,
       });
     } catch (e) {
       const details = String(e?.message || '').slice(0, 500);
@@ -5479,6 +5528,7 @@ export function registerPlatformOrgRoutes(router) {
       }
     }
     const inviteTheme = isEventModeActive(org) ? brandTheme(org.settings?.eventMode) : null;
+    const inviteBranding = await practitionerInviteBranding(org);
     try {
       await sendPulseInviteEmail(invite.email, invite.display_name, linkUrl, org.name, {
         audience,
@@ -5489,8 +5539,11 @@ export function registerPlatformOrgRoutes(router) {
         clientLogoFilename: org.company_logo_filename,
         clientLogoAlt: org.name,
         minGroupSize,
-        buttonColor: inviteTheme?.primaryColor || null,
-        buttonTextColor: inviteTheme?.onPrimary || null,
+        practitionerLogoFilename: inviteBranding.practitionerLogoFilename,
+        practitionerName: inviteBranding.practitionerName,
+        // Event mode colours win; otherwise the Practitioner's colour.
+        buttonColor: inviteTheme?.primaryColor || inviteBranding.practitionerColor || null,
+        buttonTextColor: inviteTheme?.onPrimary || inviteBranding.practitionerTextColor || null,
       });
     } catch (e) {
       console.error('Rhythm Engine link invite send failed:', e);

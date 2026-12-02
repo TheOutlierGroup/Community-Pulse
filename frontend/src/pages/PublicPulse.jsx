@@ -10,7 +10,7 @@ import { normalizePulseStage } from '../utils/pulseStage.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import EventSurveyFlow from '../components/employee/EventSurveyFlow.jsx';
 import { missingQuestionIds, missingAnswersMessage } from '../utils/surveyText.js';
-import { brandStyleVars, brandUsesLightText } from '../utils/eventModeTheme.js';
+import { brandStyleVars, brandUsesLightText, previewThemeFromColors } from '../utils/eventModeTheme.js';
 import {
   readAnswerDraft,
   writeAnswerDraft,
@@ -84,6 +84,7 @@ export default function PublicPulse() {
   const [introStartBusy, setIntroStartBusy] = useState(false);
   const [capReached, setCapReached] = useState(false);
   const [brand, setBrand] = useState(null);
+  const [hasClientLogo, setHasClientLogo] = useState(false);
   const [eventMode, setEventMode] = useState(null);
   const [missingIds, setMissingIds] = useState([]);
   const [logoFailed, setLogoFailed] = useState(false);
@@ -102,15 +103,27 @@ export default function PublicPulse() {
   );
   // A client logo that fails to load falls back to the standard mark rather
   // than leaving a broken image and empty space above the card.
-  const useClientLogo = isEvent && eventMode.hasLogo && !logoFailed;
+  // The client's own logo leads whenever it has one (Event mode or not);
+  // otherwise a Practitioner's logo (white-label), otherwise Rhythm Engine.
+  const useClientLogo = (hasClientLogo || (isEvent && eventMode.hasLogo)) && !logoFailed;
   const logoSrc = useClientLogo
     ? `/api/rhythm-engine-link/logo?token=${encodeURIComponent(token || '')}`
     : brand?.logoUrl || rhythmEngineLogo;
   const logoAlt = useClientLogo
     ? `${eventMode.clientName || 'Client'} logo`
     : brand?.displayName || 'Rhythm Engine';
-  const themeStyle = isEvent ? brandStyleVars(eventMode.theme) : {};
-  const shellClass = isEvent && brandUsesLightText(eventMode.theme) ? 'brand-light-text' : '';
+  // Event mode colours win; otherwise a Practitioner's primary colour
+  // (white-label) themes buttons and accents, with readable text worked
+  // out from the colour.
+  const activeTheme = isEvent ? eventMode.theme : previewThemeFromColors(brand?.primaryColor);
+  const themeStyle = brandStyleVars(activeTheme);
+  const shellClass = activeTheme && brandUsesLightText(activeTheme) ? 'brand-light-text' : '';
+  const logoClass = isEvent || useClientLogo ? 'login-logo event-survey__logo' : 'login-logo';
+  const logoWidth = isEvent || useClientLogo ? undefined : PUBLIC_PULSE_LOGO.width;
+  const logoHeight = isEvent || useClientLogo ? undefined : PUBLIC_PULSE_LOGO.height;
+  // When the client's logo leads, a Practitioner's mark moves to the
+  // "Powered by" line so it is still on the page.
+  const poweredByLogo = useClientLogo && brand?.logoUrl ? brand.logoUrl : null;
 
   function handlePossibleCapReached(err) {
     if (err?.response?.data?.capReached) {
@@ -134,6 +147,7 @@ export default function PublicPulse() {
       setSession(sRes.data.session);
       setSurveyAudience(sRes.data.surveyAudience ?? null);
       setBrand(sRes.data.brand || null);
+      setHasClientLogo(sRes.data.hasClientLogo === true);
       setEventMode(sRes.data.eventMode || null);
       if (!sRes.data.session) {
         setError('Could not start the questionnaire. Please try again later.');
@@ -318,10 +332,10 @@ export default function PublicPulse() {
           <img
             src={logoSrc}
             alt={logoAlt}
-            className={isEvent ? 'login-logo event-survey__logo' : 'login-logo'}
+            className={logoClass}
             onError={useClientLogo ? () => setLogoFailed(true) : undefined}
-            width={isEvent ? undefined : PUBLIC_PULSE_LOGO.width}
-            height={isEvent ? undefined : PUBLIC_PULSE_LOGO.height}
+            width={logoWidth}
+            height={logoHeight}
           />
         </div>
         <div
@@ -352,10 +366,10 @@ export default function PublicPulse() {
           <img
             src={logoSrc}
             alt={logoAlt}
-            className={isEvent ? 'login-logo event-survey__logo' : 'login-logo'}
+            className={logoClass}
             onError={useClientLogo ? () => setLogoFailed(true) : undefined}
-            width={isEvent ? undefined : PUBLIC_PULSE_LOGO.width}
-            height={isEvent ? undefined : PUBLIC_PULSE_LOGO.height}
+            width={logoWidth}
+            height={logoHeight}
           />
         </div>
         <div
@@ -418,10 +432,10 @@ export default function PublicPulse() {
         <img
           src={logoSrc}
           alt={logoAlt}
-          className={isEvent ? 'login-logo event-survey__logo' : 'login-logo'}
+          className={logoClass}
           onError={useClientLogo ? () => setLogoFailed(true) : undefined}
-          width={isEvent ? undefined : PUBLIC_PULSE_LOGO.width}
-          height={isEvent ? undefined : PUBLIC_PULSE_LOGO.height}
+          width={logoWidth}
+          height={logoHeight}
         />
       </div>
       <div
@@ -553,9 +567,17 @@ export default function PublicPulse() {
           )}
         </footer>
       )}
-      {isEvent ? (
+      {isEvent || brand ? (
         <p className="event-survey__powered">
-          Powered by {String(brand?.displayName || '').trim() || 'Rhythm Engine'}
+          Powered by{' '}
+          {poweredByLogo ? (
+            <img
+              src={poweredByLogo}
+              alt=""
+              style={{ maxHeight: 20, maxWidth: 90, verticalAlign: 'middle', margin: '0 0.3rem', objectFit: 'contain' }}
+            />
+          ) : null}
+          {String(brand?.displayName || '').trim() || 'Rhythm Engine'}
         </p>
       ) : null}
       </div>
