@@ -15,18 +15,6 @@ import {
 } from '../components/platform/reportGeneratorHelpers.js';
 import { crmAppBaseUrl } from '../config/appSurface.js';
 import { brandStyleVars, brandUsesLightText } from '../utils/eventModeTheme.js';
-import {
-  EVENT_CHAIN_COPY,
-  EVENT_HEADINGS,
-  EVENT_LIST_LIMIT,
-  EVENT_LOAD_COPY,
-  EVENT_QUADRANT_COPY,
-  EVENT_QUADRANT_POST_ACTIONS,
-  EVENT_QUADRANT_POST_SUBTITLES,
-  eventTileQuestions,
-  limitGroupedRowsByRisk,
-  rankChainRowsByRisk,
-} from '../utils/eventModeDashboard.js';
 import '../styles/eventMode.css';
 
 const PULSE_DASHBOARD_RETRY_DELAYS_MS = [500, 1200, 2500, 4500];
@@ -740,8 +728,6 @@ export default function PlatformClientPulse() {
   // Event mode (temporary per-client presentation layer): compact, branded
   // dashboard with plain-English labels and capped lists.
   const [eventModeInfo, setEventModeInfo] = useState(null);
-  const [eventShowAllTeams, setEventShowAllTeams] = useState(false);
-  const [eventShowAllChainTeams, setEventShowAllChainTeams] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setEventModeInfo(null);
@@ -1351,7 +1337,6 @@ export default function PlatformClientPulse() {
         ? (kpis.launchVerdict === 'cleared' ? 'Landed well' : 'Did not land well')
         : (kpis.launchVerdict === 'cleared' ? 'Cleared to Launch' : 'Not Cleared');
   const likelihoodHeading = isPostStage ? 'How did this change land?' : 'Likelihood of Success?';
-  const eventLikelihoodHeading = isPostStage ? 'How did this change land?' : EVENT_HEADINGS.likelihood;
   const likelihoodSignalText = String(
     likelihoodSignal.text
     || likelihoodSignal.fallback
@@ -1661,17 +1646,8 @@ export default function PlatformClientPulse() {
     );
   }
 
-  const eventChainRows = eventActive
-    ? rankChainRowsByRisk(dashboard?.sponsorshipAnalysis?.section5?.rows || [])
-    : dashboard?.sponsorshipAnalysis?.section5?.rows || [];
-  const shownChainRows = eventActive && !eventShowAllChainTeams
-    ? eventChainRows.slice(0, EVENT_LIST_LIMIT)
-    : eventChainRows;
-  const eventGroupedRows = eventActive
-    ? limitGroupedRowsByRisk(visibleGroupedTeamRows, { showAll: eventShowAllTeams })
-    : null;
-  const shownGroupedRows = eventGroupedRows ? eventGroupedRows.rows : visibleGroupedTeamRows;
-  const headlineCopy = EVENT_QUADRANT_COPY[headlineQuadrant.name] || null;
+  const shownChainRows = dashboard?.sponsorshipAnalysis?.section5?.rows || [];
+  const shownGroupedRows = visibleGroupedTeamRows;
 
   return (
     <div
@@ -1680,30 +1656,6 @@ export default function PlatformClientPulse() {
       }`}
       style={eventActive ? brandStyleVars(eventTheme) : undefined}
     >
-      {eventActive && showTopSummaryCard ? (
-        <section className="card event-dash-header">
-          {clientLogoUrl ? <img src={clientLogoUrl} alt="" className="event-dash-header__logo" /> : null}
-          <div className="event-dash-header__titles">
-            <h2 className="event-dash-header__title">{eventModeInfo.changeName || org?.name || pageTitle}</h2>
-            <p className="event-dash-header__meta">
-              {pageTitle} · {selectedTimepointLabel}
-              {showingSponsorshipOnly ? ' · managers only' : ''}
-            </p>
-          </div>
-          <p className="event-dash-header__responses">
-            <strong>{formatPercent(topCardParticipationRate)} responded</strong> ({topCardTotalResponses} of {topCardInvitedTotal})
-            {managerFocusedTopCard ? null : (
-              <>
-                <br />
-                Staff {topCardEmployeeResponses} · Managers {topCardManagerResponses}
-              </>
-            )}
-          </p>
-          <button type="button" className="btn btn-ghost" onClick={loadDashboard} disabled={loading}>
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </button>
-        </section>
-      ) : null}
       {dashboard?.minimumDetail?.enabled && minSampleSize > 3 && dashboard.minimumDetail.heldByCount > 0 ? (
         <p className="small-org-held-note" role="note">
           Groups of 3 is on for this client, but this checkpoint reports groups of {minSampleSize} or more:{' '}
@@ -1712,12 +1664,13 @@ export default function PlatformClientPulse() {
           {minSampleSize}, and that promise is kept.
         </p>
       ) : null}
-      {!eventActive && showTopSummaryCard ? (
+      {showTopSummaryCard ? (
         <section className="pulse-clean-header card">
         <div className="pulse-clean-header__top">
           <div>
             <p className="pulse-clean-header__eyebrow">Client Administration</p>
             <div className="pulse-clean-header__title-row">
+              {eventActive && clientLogoUrl ? <img src={clientLogoUrl} alt="" className="event-header-logo" /> : null}
               <h2 className="pulse-clean-header__title">{pageTitle}</h2>
               {showingSponsorshipOnly ? (
                 <span className="pulse-clean-header__cohort-pill">Manager Cohort Only</span>
@@ -1851,97 +1804,7 @@ export default function PlatformClientPulse() {
         </section>
       ) : null}
 
-      {showingFullDashboard && eventActive ? (
-        <>
-          <section className="event-dash-answer">
-            <article className="card event-dash-tile">
-              <p className="event-dash-tile__label">{eventLikelihoodHeading}</p>
-              {orgSampleSizeMet ? (
-                <>
-                  <p className="event-dash-tile__value">
-                    {headlineQuadrant.name} <small>{launchStatusLabel}</small>
-                  </p>
-                  {headlineCopy ? (
-                    <p className="event-dash-tile__text">
-                      {isPostStage ? EVENT_QUADRANT_POST_SUBTITLES[headlineQuadrant.name] || headlineCopy.subtitle : headlineCopy.subtitle}
-                    </p>
-                  ) : null}
-                  {headlineCopy ? (
-                    <p className="event-dash-tile__action">
-                      {isPostStage ? EVENT_QUADRANT_POST_ACTIONS[headlineQuadrant.name] || headlineCopy.action : headlineCopy.action}
-                    </p>
-                  ) : null}
-                  {!managerCohortWithheld && overloadedPercent > 10 ? (
-                    <p className="event-dash-alert" role="alert">
-                      <strong>Critical: {formatPercent(overloadedPercent)} of managers are overloaded.</strong>
-                      <br />
-                      Do not launch without addressing manager load first.
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="event-dash-tile__text">
-                  Hidden to protect confidentiality: fewer than {minSampleSize} responses.
-                </p>
-              )}
-            </article>
-            {[
-              [eventTileQuestions(isPostStage).adoption, 'Adoption readiness', adoptionScore],
-              [eventTileQuestions(isPostStage).sponsorship, 'Sponsorship credibility', sponsorshipScore],
-            ].map(([question, measure, score]) => (
-              <article key={measure} className="card event-dash-tile">
-                <p className="event-dash-tile__label">{question}</p>
-                <p
-                  className="event-dash-tile__value"
-                  style={Number.isFinite(score) ? { color: score >= threshold ? 'var(--pulse-green)' : 'var(--pulse-red)' } : undefined}
-                >
-                  {formatScore(score)} <small>/40</small>
-                </p>
-                <p className="event-dash-tile__text">
-                  {measure}:{' '}
-                  <strong>
-                    {Number.isFinite(score)
-                      ? score >= threshold
-                        ? 'above the acceptable threshold'
-                        : 'below the acceptable threshold'
-                      : 'not enough responses yet'}
-                  </strong>
-                </p>
-              </article>
-            ))}
-          </section>
-
-          <section className="card pulse-org-likelihood">
-            {orgSampleSizeMet ? (
-              <div className="pulse-clean-readiness__quadrants">
-                {quadrants.map((quadrant) => (
-                  <div
-                    key={`event-${quadrant.name}`}
-                    className={`pulse-clean-readiness__quadrant pulse-clean-readiness__quadrant--${quadrantTone(quadrant.name)}`}
-                  >
-                    <p className="pulse-clean-readiness__quadrant-percent">{formatPercent(quadrant.percent)}</p>
-                    <p className="pulse-clean-readiness__quadrant-name">{quadrant.name}</p>
-                    {EVENT_QUADRANT_COPY[quadrant.name] ? (
-                      <p className="pulse-clean-readiness__quadrant-desc">
-                        {isPostStage
-                          ? EVENT_QUADRANT_POST_SUBTITLES[quadrant.name]
-                          : EVENT_QUADRANT_COPY[quadrant.name].subtitle}
-                      </p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="pulse-sa-card__explainer" role="note" style={{ margin: 0 }}>
-                Hidden to protect confidentiality: fewer than {minSampleSize} responses.
-              </p>
-            )}
-          </section>
-          <EventScenarios scenarios={micDropScenarios} />
-        </>
-      ) : null}
-
-      {showingFullDashboard && !eventActive ? (
+      {showingFullDashboard ? (
         <>
           <section className="pulse-org-overview">
             <article className="card pulse-org-overview__score-card">
@@ -2093,7 +1956,7 @@ export default function PlatformClientPulse() {
               )}
             </div>
 
-            {micDropScenarios.length > 0 ? (
+            {micDropScenarios.length > 0 && !eventActive ? (
               <div className="pulse-clean-exec__scenarios" style={{ marginTop: '1rem' }}>
                 {micDropScenarios.map((scenario) => (
                   <article key={scenario.id} className="pulse-clean-exec__scenario">
@@ -2109,6 +1972,9 @@ export default function PlatformClientPulse() {
               </div>
             ) : null}
           </section>
+          {/* Event mode keeps one copy change on this view: the three
+              scenarios as colour-coded paths. */}
+          {eventActive ? <EventScenarios scenarios={micDropScenarios} /> : null}
         </>
       ) : null}
 
@@ -2211,13 +2077,11 @@ export default function PlatformClientPulse() {
           ) : (
           <>
           {/* ─── SECTION 1: SUB-SCORE OVERVIEW ─── */}
-          <div className={`pulse-sa-card${eventActive ? ' event-sa-scores' : ''}`}>
+          <div className="pulse-sa-card">
             <p className="pulse-sa-card__label">
-              {eventActive
-                ? 'Manager scores'
-                : dashboard?.sponsorshipAnalysis?.section1?.cardLabel || 'AVG SCORE OVERVIEW · MANAGER COHORT ONLY'}
+              {dashboard?.sponsorshipAnalysis?.section1?.cardLabel || 'AVG SCORE OVERVIEW · MANAGER COHORT ONLY'}
             </p>
-            <p className="pulse-sa-card__explainer" hidden={eventActive}>
+            <p className="pulse-sa-card__explainer">
               {dashboard?.sponsorshipAnalysis?.section1?.explainer
                 || "The two average scores shown here reflect the manager cohort only and will differ from organisation-wide figures. Together, they show whether sponsorship is flowing properly through your management layer: not just whether managers are supported from above, but whether they're equipped to pass that support down to their own teams. Both must be HIGH for the sponsorship chain to be considered functioning."}
             </p>
@@ -2230,7 +2094,7 @@ export default function PlatformClientPulse() {
                 >
                   {formatScore(dashboard?.sponsorshipAnalysis?.section1?.received?.avg ?? null)}
                 </p>
-                <p className="pulse-sa-subscore__denom" hidden={eventActive}>
+                <p className="pulse-sa-subscore__denom">
                   /{dashboard?.sponsorshipAnalysis?.section1?.received?.denominator || 20} points
                   &nbsp;&nbsp;{dashboard?.sponsorshipAnalysis?.section1?.received?.questionRangeLabel || 'MQ9 — MQ12'}
                 </p>
@@ -2251,7 +2115,7 @@ export default function PlatformClientPulse() {
                     ? 'Above Threshold'
                     : 'Below Threshold'}
                 </span>
-                <div className="pulse-sa-subscore__what" hidden={eventActive}>
+                <div className="pulse-sa-subscore__what">
                   <p className="pulse-sa-subscore__what-label">What this measures</p>
                   <p>{dashboard?.sponsorshipAnalysis?.section1?.whatThisMeasures?.received
                     || 'Whether senior leaders are visibly modelling the change, staying present under pressure, communicating the rationale clearly, and speaking with one voice.'}</p>
@@ -2265,7 +2129,7 @@ export default function PlatformClientPulse() {
                 >
                   {formatScore(dashboard?.sponsorshipAnalysis?.section1?.capacity?.avg ?? null)}
                 </p>
-                <p className="pulse-sa-subscore__denom" hidden={eventActive}>
+                <p className="pulse-sa-subscore__denom">
                   /{dashboard?.sponsorshipAnalysis?.section1?.capacity?.denominator || 20} points
                   &nbsp;&nbsp;{dashboard?.sponsorshipAnalysis?.section1?.capacity?.questionRangeLabel || 'MQ13 — MQ16'}
                 </p>
@@ -2286,14 +2150,14 @@ export default function PlatformClientPulse() {
                     ? 'Above Threshold'
                     : 'Below Threshold'}
                 </span>
-                <div className="pulse-sa-subscore__what" hidden={eventActive}>
+                <div className="pulse-sa-subscore__what">
                   <p className="pulse-sa-subscore__what-label">What this measures</p>
                   <p>{dashboard?.sponsorshipAnalysis?.section1?.whatThisMeasures?.capacity
                     || 'Whether managers have the autonomy, organisational support, personal resilience, and change leadership skills to sponsor their own teams effectively.'}</p>
                 </div>
               </article>
             </div>
-            {!eventActive && sponsorshipSignals?.subScores?.text ? (
+            {sponsorshipSignals?.subScores?.text ? (
               <div className="pulse-sa-signal pulse-sa-signal--amber">
                 <span className="pulse-sa-signal__label">Insight</span>
                 {renderSignalMarkup(sponsorshipSignals.subScores.text)}
@@ -2309,15 +2173,12 @@ export default function PlatformClientPulse() {
             </div>
           </div>
 
-          <div style={{ display: 'contents' }}>
           {/* ─── SECTION 2: MANAGER LOAD ─── */}
           <div className="pulse-sa-card">
             <p className="pulse-sa-card__label">
-              {eventActive
-                ? 'Manager load'
-                : dashboard?.sponsorshipAnalysis?.section2?.cardLabel || 'Section 2 — Manager Load Report'}
+              {dashboard?.sponsorshipAnalysis?.section2?.cardLabel || 'Section 2 — Manager Load Report'}
             </p>
-            <p className="pulse-sa-card__explainer" hidden={eventActive}>
+            <p className="pulse-sa-card__explainer">
               {dashboard?.sponsorshipAnalysis?.section2?.explainer
                 || 'Measures the current capacity of each manager to absorb and lead additional change — scored from four questions about their workload, bandwidth, and self-reported saturation level.'}
             </p>
@@ -2341,12 +2202,12 @@ export default function PlatformClientPulse() {
                   </p>
                   <p className="pulse-sa-load-cell__name">{item.band}</p>
                   <p className="pulse-sa-load-cell__desc">
-                    {eventActive ? EVENT_LOAD_COPY[item.band] : loadBandDescription(item.band)}
+                    {loadBandDescription(item.band)}
                   </p>
                 </article>
               ))}
             </div>
-            {!eventActive && sponsorshipSignals?.load?.text ? (
+            {sponsorshipSignals?.load?.text ? (
               <div className="pulse-sa-signal pulse-sa-signal--red">
                 <span className="pulse-sa-signal__label">Insight</span>
                 {sponsorshipSignals.load.text}
@@ -2357,11 +2218,9 @@ export default function PlatformClientPulse() {
           {/* ─── SECTION 3: CHAIN MATRIX ─── */}
           <div className="pulse-sa-card">
             <p className="pulse-sa-card__label">
-              {eventActive
-                ? 'Support chain'
-                : dashboard?.sponsorshipAnalysis?.section3?.cardLabel || 'Section 3 — Sponsorship Chain Matrix'}
+              {dashboard?.sponsorshipAnalysis?.section3?.cardLabel || 'Section 3 — Sponsorship Chain Matrix'}
             </p>
-            <p className="pulse-sa-card__explainer" hidden={eventActive}>
+            <p className="pulse-sa-card__explainer">
               {dashboard?.sponsorshipAnalysis?.section3?.explainer
                 || 'Classifies each manager respondent into one of four sponsorship chain states by crossing whether they are receiving adequate senior sponsorship with whether they have the capacity to sponsor their own team.'}
             </p>
@@ -2378,7 +2237,7 @@ export default function PlatformClientPulse() {
                     </p>
                     <p className="pulse-sa-chain-tile__name">{quad.label}</p>
                     <p className="pulse-sa-load-cell__desc">
-                      {eventActive ? EVENT_CHAIN_COPY[quad.backendName] : quad.description}
+                      {quad.description}
                     </p>
                   </article>
                 );
@@ -2388,7 +2247,7 @@ export default function PlatformClientPulse() {
               <span>← Low received sponsorship</span>
               <span>High received sponsorship →</span>
             </div>
-            {!eventActive && sponsorshipSignals?.chain?.text ? (
+            {sponsorshipSignals?.chain?.text ? (
               <div className="pulse-sa-signal pulse-sa-signal--orange">
                 <span className="pulse-sa-signal__label">Note</span>
                 {renderSignalMarkup(sponsorshipSignals.chain.text)}
@@ -2396,101 +2255,17 @@ export default function PlatformClientPulse() {
             ) : null}
           </div>
 
-          </div>
 
           {/* ─── SECTION 4: TEAM-LEVEL SPONSORSHIP CHAIN ─── */}
           {(dashboard?.sponsorshipAnalysis?.section5?.rows?.length > 0) ? (
             <div className="pulse-sa-card">
               <p className="pulse-sa-card__label">
-                {eventActive
-                  ? `Teams most at risk${eventShowAllChainTeams ? '' : ` · top ${Math.min(EVENT_LIST_LIMIT, eventChainRows.length)} of ${eventChainRows.length}`}`
-                  : dashboard.sponsorshipAnalysis.section5.cardLabel || 'Section 4 — Team-Level Sponsorship Chain Breakdown'}
+                {dashboard.sponsorshipAnalysis.section5.cardLabel || 'Section 4 — Team-Level Sponsorship Chain Breakdown'}
               </p>
-              <p className="pulse-sa-card__explainer" hidden={eventActive}>
-                {eventActive ? null : dashboard.sponsorshipAnalysis.section5.explainer
+              <p className="pulse-sa-card__explainer">
+                {dashboard.sponsorshipAnalysis.section5.explainer
                   || 'Maps the sponsorship chain state to each team — distinguishing teams with local failure from those experiencing the broader organisational pattern, and identifying which teams require targeted pre-launch engagement.'}
               </p>
-              {eventActive ? (
-                <div className="table-wrap">
-                  <table className="ets-table event-team-table">
-                    <thead>
-                      <tr>
-                        <th>Team</th>
-                        <th className="is-num">Responses</th>
-                        <th>Support chain</th>
-                        <th>Manager load</th>
-                        <th className="is-num">Support received</th>
-                        <th className="is-num">Capacity to lead</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shownChainRows.map((row) => {
-                        const chain = chainMatrixQuadOrder.find(
-                          (q) => q.backendName === row.chainState || q.status === row.chainState
-                        );
-                        const chainTone = {
-                          'Chain Functioning': 'good',
-                          'Managers Resilient, Under-Supported': 'warn',
-                          'Breaking at Manager Level': 'serious',
-                          'Sponsorship Failed at Both Levels': 'bad',
-                        }[chain?.backendName];
-                        const bandTone = { Sustainable: 'good', Stretched: 'warn', 'At Capacity': 'serious', Overloaded: 'bad' }[row.loadBand];
-                        const s1 = dashboard?.sponsorshipAnalysis?.section1 || {};
-                        // Row averages are per question (1 to 5); the cohort
-                        // thresholds are on the four-question total (4 to 20).
-                        const subScores = [
-                          [row.receivedAvg, (s1.received?.threshold ?? 12) / 4],
-                          [row.capacityAvg, (s1.capacity?.threshold ?? 12) / 4],
-                        ];
-                        return (
-                          <tr key={row.managerId}>
-                            <td>
-                              <div className="event-team-table__name">
-                                <span>{row.teamName}</span>
-                              </div>
-                            </td>
-                            <td className="is-num">{row.responses || 0}</td>
-                            {row.chainState == null ? (
-                              <td colSpan={4} className="event-team-table__withheld">
-                                Withheld: fewer than {minSampleSize} staff responses
-                              </td>
-                            ) : (
-                              <>
-                                <td>
-                                  {chainTone ? (
-                                    <span className={`evb evb--${chainTone}`}>{chain.label}</span>
-                                  ) : (
-                                    <span className="muted">--</span>
-                                  )}
-                                </td>
-                                <td>
-                                  {bandTone ? (
-                                    <span className={`evb evb--${bandTone}`}>
-                                      <i className="evb__dot" aria-hidden="true" />
-                                      {row.loadBand}
-                                    </span>
-                                  ) : (
-                                    <span className="event-team-table__muted">Withheld</span>
-                                  )}
-                                </td>
-                                {subScores.map(([value, cut], i) => (
-                                  <td key={i} className="is-num">
-                                    {Number.isFinite(value) ? (
-                                      <span className={`evb evb--${value >= cut ? 'good' : 'bad'}`}>{formatScore(value)}</span>
-                                    ) : (
-                                      <span className="muted">--</span>
-                                    )}
-                                  </td>
-                                ))}
-                              </>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
               <div className="pulse-sa-table-wrap">
                 <table className="pulse-sa-matrix">
                   <thead>
@@ -2553,33 +2328,12 @@ export default function PlatformClientPulse() {
                   </tbody>
                 </table>
               </div>
-              )}
-              {eventActive ? (
-                <p className="ets-note" style={{ marginTop: '0.5rem' }}>
-                  {(() => {
-                    const s1 = dashboard?.sponsorshipAnalysis?.section1 || {};
-                    const r = formatScore((s1.received?.threshold ?? 12) / 4);
-                    const c = formatScore((s1.capacity?.threshold ?? 12) / 4);
-                    const cut = r === c ? `${r}` : `${r} for support received and ${c} for capacity to lead`;
-                    return `Scores are each team's managers' average answer, from 1 to 5: green at or above ${cut}, red below. Results are withheld for teams with fewer than ${minSampleSize} staff responses, to keep answers confidential.`;
-                  })()}
-                </p>
-              ) : null}
-              {eventActive && eventChainRows.length > EVENT_LIST_LIMIT ? (
-                <div className="event-dash-more">
-                  <button type="button" className="btn btn-ghost" onClick={() => setEventShowAllChainTeams((v) => !v)}>
-                    {eventShowAllChainTeams
-                      ? `Show the ${EVENT_LIST_LIMIT} most at-risk teams`
-                      : `View all ${eventChainRows.length} teams`}
-                  </button>
-                </div>
-              ) : null}
-              {!eventActive && dashboard.sponsorshipAnalysis.section5.totalRows > dashboard.sponsorshipAnalysis.section5.rows.length ? (
+              {dashboard.sponsorshipAnalysis.section5.totalRows > dashboard.sponsorshipAnalysis.section5.rows.length ? (
                 <p className="pulse-sa-card__explainer" style={{ marginTop: '0.5rem', fontStyle: 'italic' }}>
                   Showing {dashboard.sponsorshipAnalysis.section5.rows.length} of {dashboard.sponsorshipAnalysis.section5.totalRows} teams
                 </p>
               ) : null}
-              {!eventActive && sponsorshipSignals?.teams?.text ? (
+              {sponsorshipSignals?.teams?.text ? (
                 <div className="pulse-sa-signal pulse-sa-signal--red">
                   <span className="pulse-sa-signal__label">Insight</span>
                   {renderSignalMarkup(sponsorshipSignals.teams.text)}
@@ -2595,11 +2349,9 @@ export default function PlatformClientPulse() {
       {showTeamLevelSection ? (
         <section className="pulse-clean-dimensions card">
           <div className="pulse-clean-dimensions__head">
-            <p className="pulse-clean-dimensions__eyebrow" hidden={eventActive}>Team-Level Overview</p>
-            <h3 className="pulse-clean-dimensions__title">
-              {eventActive ? EVENT_HEADINGS.heatmap : 'Employee/Manager Dimension Heatmap'}
-            </h3>
-            <p className="pulse-clean-dimensions__explainer" hidden={eventActive}>
+            <p className="pulse-clean-dimensions__eyebrow">Team-Level Overview</p>
+            <h3 className="pulse-clean-dimensions__title">Employee/Manager Dimension Heatmap</h3>
+            <p className="pulse-clean-dimensions__explainer">
               The detail behind the dimension scores. Employee and manager responses sit side by side so you can see precisely what is driving a weak result and whether both groups are telling the same story.
             </p>
           </div>
@@ -2627,70 +2379,6 @@ export default function PlatformClientPulse() {
           ) : null}
           {dimensionHeatmapRows.length === 0 ? (
             <p className="muted">No dimension data available yet.</p>
-          ) : eventActive ? (
-            <div className="table-wrap">
-              <table className="ets-table event-theme-table">
-                <thead>
-                  <tr>
-                    <th />
-                    <th>Staff theme</th>
-                    <th className="is-num">Staff</th>
-                    <th>What managers were asked about</th>
-                    <th className="is-num">Managers</th>
-                    <th className="is-num" title="Managers' score minus staff score">Gap</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dimensionHeatmapRows.map((row) => {
-                    const gap = Number.isFinite(row.employee.avg) && Number.isFinite(row.manager.avg)
-                      ? row.manager.avg - row.employee.avg
-                      : null;
-                    const gapTone = !row.comparable || gap == null
-                      ? 'none'
-                      : row.perceptionGapFlagged
-                        ? 'bad'
-                        : Math.abs(gap) >= 0.5
-                          ? 'warn'
-                          : 'neutral';
-                    return (
-                      <tr key={row.id}>
-                        <td className="event-theme-table__id">{row.id}</td>
-                        <td>{row.employeeLabel}</td>
-                        <td className="is-num">
-                          <span className={`pulse-clean-dimensions__heat pulse-clean-dimensions__heat--${heatTone(row.employee.avg)}`}>
-                            {Number.isFinite(row.employee.avg) ? row.employee.avg.toFixed(1) : '--'}
-                          </span>
-                        </td>
-                        <td className="event-theme-table__mgr">{row.managerLabel}</td>
-                        <td className="is-num">
-                          <span className={`pulse-clean-dimensions__heat pulse-clean-dimensions__heat--${heatTone(row.manager.avg)}`}>
-                            {Number.isFinite(row.manager.avg) ? row.manager.avg.toFixed(1) : '--'}
-                          </span>
-                        </td>
-                        <td className="is-num">
-                          {row.comparable ? (
-                            gap == null ? (
-                              <span className="muted">--</span>
-                            ) : (
-                              <span className={`evb evb--${gapTone}`} title={row.perceptionGapFlagged ? 'Large gap' : undefined}>
-                                {formatSignedGap(gap)}
-                              </span>
-                            )
-                          ) : (
-                            <span className="event-theme-table__nocompare">Different questions</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="ets-note" style={{ marginTop: '0.5rem' }}>
-                Each theme asks staff and managers about the same area from their own side. Gap is the managers&apos; score
-                minus staff&apos;s: a positive gap means managers see it more positively than their staff. Red marks a gap of
-                1.5 or more. Themes 1C and 2C ask different questions, so they are not compared.
-              </p>
-            </div>
           ) : (
             <div className="pulse-clean-dimensions__columns">
               {dimensionHeatmapColumns.map((columnRows, columnIndex) => (
@@ -2708,7 +2396,7 @@ export default function PlatformClientPulse() {
                       <tr>
                         <th>ID</th>
                         <th>Question / Construct</th>
-                        <th>{eventActive ? 'Staff' : 'Emp'}</th>
+                        <th>Emp</th>
                         <th>Mgr</th>
                         <th title="Manager score minus employee score. Positive: managers rate it higher than employees.">
                           Gap (Mgr&minus;Emp)
@@ -2746,94 +2434,11 @@ export default function PlatformClientPulse() {
       {showTeamLevelSection ? (
         <section className="pulse-clean-groups card">
         <div className="pulse-clean-groups__head">
-          <h3 className={eventActive ? 'pulse-clean-dimensions__title' : undefined} style={{ margin: 0 }}>
-            {eventActive ? EVENT_HEADINGS.teams : 'Team-Level Breakdown'}
-          </h3>
-          {eventActive ? null : (
-            <p className="pulse-clean-groups__meta">
-              {groupLevelLabels.length > 0 ? groupLevelLabels.join(' > ') : 'Group hierarchy'}
-            </p>
-          )}
+          <h3 style={{ margin: 0 }}>Team-Level Breakdown</h3>
+          <p className="pulse-clean-groups__meta">
+            {groupLevelLabels.length > 0 ? groupLevelLabels.join(' > ') : 'Group hierarchy'}
+          </p>
         </div>
-        {eventActive ? (
-          <div className="table-wrap" style={{ marginTop: '0.4rem' }}>
-            <table className="ets-table event-team-table">
-              <thead>
-                <tr>
-                  <th>{groupLevelLabels.length > 0 ? groupLevelLabels.join(' › ') : 'Group'}</th>
-                  <th className="is-num">Responses</th>
-                  <th className="is-num">Adoption</th>
-                  <th className="is-num">Sponsorship</th>
-                  <th>Manager load</th>
-                  <th>Quadrant</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shownGroupedRows.map((row) => {
-                  const withheld = !Number.isFinite(row.adoption) && !Number.isFinite(row.sponsorship);
-                  const band = ['Sustainable', 'Stretched', 'At Capacity', 'Overloaded'].includes(row.loadBand) ? row.loadBand : null;
-                  const bandTone = { Sustainable: 'good', Stretched: 'warn', 'At Capacity': 'serious', Overloaded: 'bad' }[band];
-                  const qTone = { Optimal: 'good', 'Capable but Wary': 'warn', 'Motivated but Lost': 'serious', 'High Risk': 'bad' }[row.quadrant];
-                  return (
-                    <tr key={row.key}>
-                      <td>
-                        <div className="event-team-table__name" style={{ paddingLeft: `${row.depth * 1.1}rem` }}>
-                          {row.hasChildren ? (
-                            <button
-                              type="button"
-                              className="pulse-clean-groups__toggle"
-                              onClick={() => toggleGroupRow(row.key)}
-                              aria-expanded={Boolean(expandedGroupKeys[row.key])}
-                              aria-label={`${expandedGroupKeys[row.key] ? 'Collapse' : 'Expand'} ${row.name}`}
-                            >
-                              <span className={`pulse-clean-groups__chevron${expandedGroupKeys[row.key] ? ' is-open' : ''}`} aria-hidden="true">
-                                {'>'}
-                              </span>
-                              <span>{row.name}</span>
-                            </button>
-                          ) : (
-                            <span>{row.name}</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="is-num">{row.responses || 0}</td>
-                      {withheld ? (
-                        <td colSpan={4} className="event-team-table__withheld">
-                          Withheld: fewer than {minSampleSize} staff responses
-                        </td>
-                      ) : (
-                        <>
-                          {[row.adoption, row.sponsorship].map((value, i) => (
-                            <td key={i} className="is-num">
-                              {Number.isFinite(value) ? (
-                                <span className={`evb evb--${value >= threshold ? 'good' : 'bad'}`}>{formatScore(value)}</span>
-                              ) : (
-                                <span className="muted">--</span>
-                              )}
-                            </td>
-                          ))}
-                          <td>
-                            {band ? (
-                              <span className={`evb evb--${bandTone}`}>
-                                <i className="evb__dot" aria-hidden="true" />
-                                {band}
-                              </span>
-                            ) : (
-                              <span className="event-team-table__muted">Withheld</span>
-                            )}
-                          </td>
-                          <td>
-                            {qTone ? <span className={`evb evb--${qTone}`}>{row.quadrant}</span> : <span className="muted">--</span>}
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
         <div className="table-wrap" style={{ marginTop: '0.6rem' }}>
             <table className="pulse-clean-groups__table">
               <thead>
@@ -2933,24 +2538,7 @@ export default function PlatformClientPulse() {
               </tbody>
             </table>
           </div>
-        )}
-        {eventGroupedRows && eventGroupedRows.totalGroups > EVENT_LIST_LIMIT ? (
-          <div className="event-dash-more">
-            <button type="button" className="btn btn-ghost" onClick={() => setEventShowAllTeams((v) => !v)}>
-              {eventShowAllTeams
-                ? `Show the ${EVENT_LIST_LIMIT} most at-risk groups`
-                : `View all ${eventGroupedRows.totalGroups} groups`}
-            </button>
-          </div>
-        ) : null}
-        {groupedTeamRows.length > 0 && eventActive ? (
-          <p className="ets-note" style={{ marginTop: '0.5rem' }}>
-            Scores are green at or above {threshold} and red below. Results are withheld for groups with fewer than{' '}
-            {minSampleSize} staff responses, and manager load until at least {minSampleSize} managers have responded, to
-            keep answers confidential.
-          </p>
-        ) : null}
-        {groupedTeamRows.length > 0 && !eventActive ? (
+        {groupedTeamRows.length > 0 ? (
           <p className="muted" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
             &ldquo;--&rdquo; means withheld to keep individual responses confidential: a group&apos;s
             scores need at least {minSampleSize} responses, and manager load needs at least{' '}
