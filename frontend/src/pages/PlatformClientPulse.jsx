@@ -473,22 +473,54 @@ function loadBandTextClassName(band) {
   return '';
 }
 
+// Splits plain text into sentences, keeping the spacing so inline rendering is unchanged.
+function splitSentences(text) {
+  return String(text).split(/(?<=[.!?])\s+(?=[A-Z0-9])/).filter((part) => part !== '');
+}
+
+// Groups the text into sentences (bold phrases stay inside their sentence). The first
+// sentence is the lead and each later one gets its own span. Spans are inline by default
+// (standard layout); Event mode CSS stacks and indents them.
 function renderSignalMarkup(text) {
   const source = String(text || '').trim();
   if (!source) return null;
-  const nodes = [];
+  const pieces = [];
   const regex = /<strong>(.*?)<\/strong>/gi;
   let lastIndex = 0;
   let match;
   while ((match = regex.exec(source)) != null) {
-    if (match.index > lastIndex) {
-      nodes.push(source.slice(lastIndex, match.index));
-    }
-    nodes.push(<strong key={`signal-strong-${match.index}`}>{match[1]}</strong>);
+    if (match.index > lastIndex) pieces.push({ text: source.slice(lastIndex, match.index) });
+    pieces.push({ text: match[1], strong: true });
     lastIndex = regex.lastIndex;
   }
-  if (lastIndex < source.length) nodes.push(source.slice(lastIndex));
-  return nodes.length > 0 ? nodes : source;
+  if (lastIndex < source.length) pieces.push({ text: source.slice(lastIndex) });
+
+  const sentences = [[]];
+  let endsSentence = false;
+  pieces.forEach((piece) => {
+    if (piece.strong) {
+      if (endsSentence && sentences[sentences.length - 1].length) sentences.push([]);
+      sentences[sentences.length - 1].push(piece);
+      endsSentence = /[.!?]\s*$/.test(piece.text);
+      return;
+    }
+    splitSentences(piece.text).forEach((part, i) => {
+      const startsNew = i > 0 || (endsSentence && /^\s*[A-Z0-9]/.test(part));
+      if (startsNew && sentences[sentences.length - 1].length) sentences.push([]);
+      sentences[sentences.length - 1].push({ text: part });
+    });
+    endsSentence = /[.!?]\s*$/.test(piece.text);
+  });
+
+  return sentences.filter((group) => group.length).map((group, i) => (
+    <span key={`signal-${i}`} className={i === 0 ? 'signal-lead' : 'signal-line'}>
+      {i > 0 ? ' ' : ''}
+      {group.map((piece, j) => {
+        const value = j === 0 ? piece.text.replace(/^\s+/, '') : piece.text;
+        return piece.strong ? <strong key={j}>{value}</strong> : <span key={j}>{value}</span>;
+      })}
+    </span>
+  ));
 }
 
 function sponsorshipSignalVariantClass(variant) {
@@ -770,6 +802,12 @@ export default function PlatformClientPulse() {
   );
   const normalizedPulseHash = useMemo(() => normalizePulseHash(location.hash), [location.hash]);
   const pageTitle = sectionLabel(pulseFocusedSection);
+  // Event mode: Organisation and Manager views lead with the project (change) name.
+  const headerTitle = eventActive
+    && (pageTitle === 'Organisation Dashboard' || pulseFocusedSection === 'sponsorship-analysis')
+    && eventModeInfo?.changeName
+    ? eventModeInfo.changeName
+    : pageTitle;
   const showingFullDashboard = !normalizedPulseHash || normalizedPulseHash === 'organisation-dashboard';
   const showingSponsorshipOnly = !showingFullDashboard
     && pulseFocusedSection === 'sponsorship-analysis'
@@ -1671,12 +1709,12 @@ export default function PlatformClientPulse() {
             <p className="pulse-clean-header__eyebrow">Client Administration</p>
             <div className="pulse-clean-header__title-row">
               {eventActive && clientLogoUrl ? <img src={clientLogoUrl} alt="" className="event-header-logo" /> : null}
-              <h2 className="pulse-clean-header__title">{pageTitle}</h2>
+              <h2 className="pulse-clean-header__title">{headerTitle}</h2>
               {showingSponsorshipOnly ? (
                 <span className="pulse-clean-header__cohort-pill">Manager Cohort Only</span>
               ) : null}
             </div>
-            <p className="pulse-clean-header__timepoint">{selectedTimepointLabel}</p>
+            {eventActive ? null : <p className="pulse-clean-header__timepoint">{selectedTimepointLabel}</p>}
           </div>
           <div className="pulse-clean-header__meta">
             <span className="pulse-clean-header__chip">Client Worksheets</span>
@@ -2210,7 +2248,7 @@ export default function PlatformClientPulse() {
             {sponsorshipSignals?.load?.text ? (
               <div className="pulse-sa-signal pulse-sa-signal--red">
                 <span className="pulse-sa-signal__label">Insight</span>
-                {sponsorshipSignals.load.text}
+                {renderSignalMarkup(sponsorshipSignals.load.text)}
               </div>
             ) : null}
           </div>

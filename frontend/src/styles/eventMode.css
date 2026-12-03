@@ -1732,7 +1732,58 @@ body.event-themed .app-main table thead th {
 }
 
 body.event-themed .app-main table thead tr {
+  background: transparent;
+}
+
+/* Header row as a rounded band: wash on the cells, even padding, text centred vertically. */
+body.event-themed .app-main table thead th {
   background: var(--brand-secondary-wash, transparent);
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  vertical-align: middle;
+  border-bottom: 0;
+}
+
+body.event-themed .app-main table thead th:first-child {
+  border-radius: 8px 0 0 8px;
+  padding-left: 0.75rem;
+}
+
+body.event-themed .app-main table thead th:last-child {
+  border-radius: 0 8px 8px 0;
+  padding-right: 0.75rem;
+}
+
+body.event-themed .app-main table tbody td:first-child {
+  padding-left: 0.75rem;
+}
+
+body.event-themed .app-main table tbody td:last-child {
+  padding-right: 0.75rem;
+}
+
+/* Insights: label on its own line, lead sentence, then each follow-on sentence indented. */
+.event-mode-dash .pulse-sa-signal,
+.event-mode-dash .pulse-quadrant-signal {
+  display: block;
+  line-height: 1.5;
+}
+
+.event-mode-dash .pulse-sa-signal__label,
+.event-mode-dash .pulse-quadrant-signal__label {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.event-mode-dash .signal-lead {
+  display: block;
+}
+
+.event-mode-dash .signal-line {
+  display: block;
+  margin-top: 0.35rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--brand-secondary-wash, var(--border));
 }
 
 body.event-themed .pulse-template-mode-switch {
