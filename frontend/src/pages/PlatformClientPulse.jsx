@@ -2437,7 +2437,7 @@ export default function PlatformClientPulse() {
                         <th>Emp</th>
                         <th>Mgr</th>
                         <th title="Manager score minus employee score. Positive: managers rate it higher than employees.">
-                          Gap (Mgr&minus;Emp)
+                          {eventActive ? 'Gap' : <>Gap (Mgr&minus;Emp)</>}
                         </th>
                         <th>Dim avg</th>
                       </tr>

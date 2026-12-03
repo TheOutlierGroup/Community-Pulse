@@ -2119,3 +2119,13 @@ body.event-themed .app-main .btn-secondary {
   font-size: clamp(1.35rem, 2vw, 1.7rem);
   line-height: 1.2;
 }
+
+/* Heatmap tables: room for the full question IDs (e.g. Q16/MQ16). */
+.event-mode-dash .pulse-clean-dimensions__table--split .pulse-clean-dimensions__col-id { width: 84px; }
+.event-mode-dash .pulse-clean-dimensions__table--split .pulse-clean-dimensions__col-gap { width: 46px; }
+.event-mode-dash .pulse-clean-dimensions__q-id,
+.event-mode-dash .pulse-clean-dimensions__q-id-text {
+  overflow: visible;
+  text-overflow: clip;
+  max-width: none;
+}
