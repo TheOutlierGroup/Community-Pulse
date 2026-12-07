@@ -69,7 +69,7 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
         ))}
         <line className="team-progress__threshold" x1={M.left} x2={W - M.right} y1={sy(threshold)} y2={sy(threshold)} />
         <text className="team-progress__threshold-label" x={W - M.right + 6} y={sy(threshold)} dy="0.32em">
-          {threshold} line
+          {colourFor ? 'Passing threshold' : `${threshold} line`}
         </text>
         {stages.map((stage, x) => (
           <text key={stage.key} className="team-progress__tick" x={sx(x)} y={H - M.bottom + 20} textAnchor="middle">
