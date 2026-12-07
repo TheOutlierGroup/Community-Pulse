@@ -22,6 +22,17 @@ function normalizeGroupLevelValues(values) {
   });
 }
 
+// A person is excluded when any of their invite rows in the organisation
+// (matched by email, across timepoints) carries excluded_at.
+export function personExcludedSql(alias) {
+  return `EXISTS (
+    SELECT 1 FROM pulse_link_invites xi
+     WHERE xi.organization_id = ${alias}.organization_id
+       AND lower(xi.email) = lower(${alias}.email)
+       AND xi.excluded_at IS NOT NULL
+  )`;
+}
+
 export function normalizeInviteTimepointPhase(raw) {
   return pulseStageToInternalTimepoint(normalizePulseStage(raw));
 }
@@ -79,6 +90,7 @@ export function publicInviteRow(row) {
     createdAt: row.created_at,
     surveyStatus,
     surveyCompletedAt: completedAt,
+    excluded: Boolean(row.excluded),
   };
 }
 
@@ -98,6 +110,7 @@ export async function listInvitesForOrg(organizationId, options = {}) {
             mgr.group_level_values AS manager_group_level_values,
             pli.last_invited_at,
             pli.created_at,
+            ${personExcludedSql('pli')} AS excluded,
             (SELECT MAX(plr.completed_at)
              FROM pulse_link_responses plr
              WHERE plr.invite_id = pli.id
@@ -166,6 +179,7 @@ export async function listInviteRowsForOrg(organizationId, options = {}) {
      WHERE pli.organization_id = $1
        AND pli.timepoint_phase = $2
        AND ($3::text IS NULL OR pli.timepoint_instance_key = $3)
+       ${options?.includedOnly ? `AND NOT ${personExcludedSql('pli')}` : ''}
      ORDER BY lower(pli.email)`,
     [organizationId, timepointPhase, timepointInstanceKey]
   );
@@ -466,4 +480,26 @@ export async function updateInvitePrivacyMetadata(
     [inviteId, organizationId, country, noticeVersion]
   );
   return rows[0] || null;
+}
+
+// Event mode: include or exclude people by invite id. Applies to every
+// timepoint row sharing each person's email, so Pre and During stay in step.
+export async function setExcludedForInvitesInOrg(organizationId, inviteIds, excluded) {
+  const ids = Array.from(new Set((inviteIds || []).map(String).filter(Boolean)));
+  if (ids.length === 0) return { people: 0, rows: 0 };
+  const { rows } = await query(
+    `WITH people AS (
+       SELECT DISTINCT lower(email) AS email
+         FROM pulse_link_invites
+        WHERE organization_id = $1 AND id::text = ANY($2::text[])
+     )
+     UPDATE pulse_link_invites pli
+        SET excluded_at = CASE WHEN $3::boolean THEN COALESCE(pli.excluded_at, now()) ELSE NULL END,
+            updated_at = now()
+       FROM people
+      WHERE pli.organization_id = $1 AND lower(pli.email) = people.email
+      RETURNING lower(pli.email) AS email`,
+    [organizationId, ids, Boolean(excluded)]
+  );
+  return { people: new Set(rows.map((r) => r.email)).size, rows: rows.length };
 }

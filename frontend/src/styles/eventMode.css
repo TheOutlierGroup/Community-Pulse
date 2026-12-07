@@ -2129,3 +2129,58 @@ body.event-themed .app-main .btn-secondary {
   text-overflow: clip;
   max-width: none;
 }
+
+/* Respondents: Event mode include/exclude */
+.respondent-exclusion-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--brand-primary-wash, var(--surface2, #f6f6f4));
+}
+
+.respondent-exclusion-bar__counts {
+  font-size: 0.9rem;
+}
+
+.respondent-exclusion-bar__actions {
+  display: inline-flex;
+  gap: 0.45rem;
+}
+
+.respondent-exclusion-bar__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.respondent-select-cell {
+  width: 2.25rem;
+  text-align: center;
+}
+
+.respondent-row--excluded td {
+  opacity: 0.5;
+}
+
+.respondent-row--excluded td.respondent-select-cell {
+  opacity: 1;
+}
+
+.respondent-excluded-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid #f5b8b5;
+  background: #fde7e7;
+  color: #b42318;
+  font-family: var(--font-body, inherit);
+  font-size: 0.7rem;
+  font-weight: 600;
+}

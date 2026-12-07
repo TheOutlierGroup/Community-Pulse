@@ -205,6 +205,7 @@ export function createAssembleReportData({
     const inviteCounts = await userModel.countActiveUsersByRoleForOrg(organization.id);
     const linkInviteRows = await pulseLinkInviteModel.listInviteRowsForOrg(organization.id, {
       timepointPhase: stagePhase,
+      includedOnly: true,
     });
     const linkStaffInvites = linkInviteRows.filter((row) => row.survey_role !== 'manager').length;
     const linkManagerInvites = linkInviteRows.filter((row) => row.survey_role === 'manager').length;
