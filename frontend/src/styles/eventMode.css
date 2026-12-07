@@ -1108,7 +1108,7 @@ body.event-themed .sidebar-nav-link--active {
 
 .team-progress__end-label {
   fill: var(--text);
-  font-size: 12px;
+  font-size: 9.5px;
   font-weight: 600;
 }
 
@@ -1366,7 +1366,7 @@ body.event-themed .sidebar-nav-link--active {
 
 .ets-quad__label {
   fill: var(--text);
-  font-size: 12px;
+  font-size: 9.5px;
   font-weight: 700;
   paint-order: stroke;
   stroke: var(--surface, #ffffff);
@@ -2183,4 +2183,41 @@ body.event-themed .app-main .btn-secondary {
   font-family: var(--font-body, inherit);
   font-size: 0.7rem;
   font-weight: 600;
+}
+
+/* Trend Analysis (Event mode): team colours and checkpoint markers */
+.ets-quad__marker,
+.team-progress__marker {
+  stroke: var(--surface, #ffffff);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.ets-quad__path .ets-quad__line {
+  opacity: 0.75;
+}
+
+.team-progress__team--coloured .team-progress__fit {
+  stroke-dasharray: none;
+}
+
+.stage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.stage-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ets-mtable .ets-col--compare {
+  background: var(--brand-primary-wash, rgba(15, 23, 42, 0.04));
 }

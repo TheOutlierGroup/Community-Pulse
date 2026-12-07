@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { biggestMovers, buildTeamSeries, spreadLabels } from '../../utils/teamProgress.js';
+import { biggestMovers, buildTeamSeries, spreadLabels, stageKind } from '../../utils/teamProgress.js';
+import { StageLegend, StageMarker } from './StageMarker.jsx';
 
 const W = 520;
 const H = 280;
@@ -15,7 +16,7 @@ function formatChange(change) {
   return `${sign}${Math.abs(change).toFixed(1)} points per checkpoint`;
 }
 
-function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin, movers = false }) {
+function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin, movers = false, colourFor = null }) {
   const wrapRef = useRef(null);
   const [tip, setTip] = useState(null);
   const n = Math.max(stages.length, 1);
@@ -78,15 +79,18 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
           const isActive = isLead(team.key);
           const first = team.points[0];
           const last = team.points[team.points.length - 1];
+          // Event mode: a colour per team instead of rising / flat / falling.
+          const colour = colourFor ? colourFor(team.key) : null;
           return (
             <g
               key={team.key}
-              className={`team-progress__team team-progress__team--${team.direction}${dim ? ' is-dim' : ''}${isActive ? ' is-active' : ''}`}
+              className={`team-progress__team ${colour ? 'team-progress__team--coloured' : `team-progress__team--${team.direction}`}${dim ? ' is-dim' : ''}${isActive ? ' is-active' : ''}`}
             >
               {team.fit ? (
                 <>
                   <line
                     className="team-progress__fit"
+                    style={colour ? { stroke: colour } : undefined}
                     x1={sx(first.x)}
                     y1={sy(team.fit.at(first.x))}
                     x2={sx(last.x)}
@@ -106,7 +110,18 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
               ) : null}
               {team.points.map((p) => (
                 <g key={`${team.key}-${p.x}`}>
-                  <circle className="team-progress__dot" cx={sx(p.x)} cy={sy(p.y)} r="4.5" />
+                  {colour ? (
+                    <StageMarker
+                      kind={stageKind(stages[p.x])}
+                      className="team-progress__marker"
+                      cx={sx(p.x)}
+                      cy={sy(p.y)}
+                      size={3.5}
+                      colour={colour}
+                    />
+                  ) : (
+                    <circle className="team-progress__dot" cx={sx(p.x)} cy={sy(p.y)} r="4.5" />
+                  )}
                   <circle
                     className="team-progress__hit"
                     cx={sx(p.x)}
@@ -119,7 +134,7 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
                 </g>
               ))}
               {isActive ? (
-                <text className="team-progress__end-label" x={sx(last.x) + 10} y={labelY.get(team.key) ?? endY(team)} dy="0.32em">
+                <text className="team-progress__end-label" style={colour ? { fill: colour } : undefined} x={sx(last.x) + 10} y={labelY.get(team.key) ?? endY(team)} dy="0.32em">
                   {team.label.length > 14 ? `${team.label.slice(0, 13)}…` : team.label}
                 </text>
               ) : null}
@@ -164,6 +179,7 @@ export default function TeamProgressChart({
   unit = 'team',
   focusKey = null,
   compact = false,
+  colourFor = null,
 }) {
   const [hovered, setHovered] = useState(null);
   const [pinned, setPinned] = useState('');
@@ -245,11 +261,15 @@ export default function TeamProgressChart({
           </button>
         </div>
       </div>
-      <ul className="team-progress__legend" aria-label="Trend direction">
-        <li><i className="team-progress__swatch team-progress__swatch--rising" aria-hidden="true" />Rising</li>
-        <li><i className="team-progress__swatch team-progress__swatch--flat" aria-hidden="true" />{compact ? 'Flat' : 'Flat (within ±0.5 a checkpoint)'}</li>
-        <li><i className="team-progress__swatch team-progress__swatch--falling" aria-hidden="true" />Falling (dashed)</li>
-      </ul>
+      {colourFor ? (
+        <StageLegend kinds={[...new Set(checkpoints.map((c) => stageKind(c)))]} />
+      ) : (
+        <ul className="team-progress__legend" aria-label="Trend direction">
+          <li><i className="team-progress__swatch team-progress__swatch--rising" aria-hidden="true" />Rising</li>
+          <li><i className="team-progress__swatch team-progress__swatch--flat" aria-hidden="true" />{compact ? 'Flat' : 'Flat (within ±0.5 a checkpoint)'}</li>
+          <li><i className="team-progress__swatch team-progress__swatch--falling" aria-hidden="true" />Falling (dashed)</li>
+        </ul>
+      )}
 
       {showTable ? (
         <div className="table-wrap">
@@ -272,7 +292,10 @@ export default function TeamProgressChart({
             <tbody>
               {tableRows.map((row) => (
                 <tr key={row.key}>
-                  <td>{row.label}</td>
+                  <td>
+                    {colourFor ? <i className="ets-dot" style={{ background: colourFor(row.key) }} /> : null}
+                    {row.label}
+                  </td>
                   {[row.adoption, row.sponsorship].map((s, g) => (
                     <Fragment key={g}>
                       {checkpoints.map((c, x) => {
@@ -299,6 +322,7 @@ export default function TeamProgressChart({
             setHovered={setHovered}
             onPin={onPin}
             movers={movers}
+            colourFor={colourFor}
           />
           <Panel
             title="Sponsorship credibility"
@@ -310,6 +334,7 @@ export default function TeamProgressChart({
             setHovered={setHovered}
             onPin={onPin}
             movers={movers}
+            colourFor={colourFor}
           />
         </div>
       )}
