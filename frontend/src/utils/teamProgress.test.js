@@ -60,3 +60,19 @@ test('spreadLabels keeps labels at least the gap apart', async () => {
   assert.equal(got.get('b'), 113);
   assert.equal(got.get('c'), 200);
 });
+
+import { teamColourMap, stageKind, TEAM_PALETTE } from './teamProgress.js';
+
+test('teamColourMap gives each team a distinct, stable colour', () => {
+  const a = teamColourMap(['Team B', 'Team A', 'Team C']);
+  const b = teamColourMap(['Team C', 'Team A', 'Team B', 'Team A']);
+  assert.equal(a.get('Team A'), TEAM_PALETTE[0]);
+  assert.equal(new Set(a.values()).size, 3);
+  assert.deepEqual([...a.entries()].sort(), [...b.entries()].sort());
+});
+
+test('stageKind reads pre, during and post from labels', () => {
+  assert.equal(stageKind({ key: 'pre', label: 'Pre-Change' }), 'pre');
+  assert.equal(stageKind({ key: 'during:abc', label: 'During-Change' }), 'during');
+  assert.equal(stageKind({ key: 'post', label: 'Post-Change' }), 'post');
+});

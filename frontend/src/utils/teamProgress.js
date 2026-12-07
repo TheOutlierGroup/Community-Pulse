@@ -119,3 +119,29 @@ export function spreadLabels(labels, gap = 13) {
   }
   return out;
 }
+
+/**
+ * Event mode: a distinct colour for each team so lines are easy to tell apart.
+ * The palette order is shuffled so neighbouring teams (alphabetically) get
+ * contrasting colours; assignment is stable for the same set of teams.
+ */
+export const TEAM_PALETTE = [
+  '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b',
+  '#e377c2', '#17becf', '#bcbd22', '#393b79', '#ad494a', '#637939',
+  '#7b4173', '#3182bd', '#e6550d', '#31a354',
+];
+
+export function teamColourMap(keys) {
+  const unique = Array.from(new Set((keys || []).map(String))).sort((a, b) => a.localeCompare(b));
+  const map = new Map();
+  unique.forEach((key, i) => map.set(key, TEAM_PALETTE[i % TEAM_PALETTE.length]));
+  return map;
+}
+
+/** Checkpoint kind from its label or key: 'pre', 'during' or 'post'. */
+export function stageKind(stage) {
+  const text = `${stage?.label || ''} ${stage?.key || ''}`.toLowerCase();
+  if (/\bpre\b|^pre/.test(text)) return 'pre';
+  if (/post|completed/.test(text)) return 'post';
+  return 'during';
+}

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import TeamProgressChart from './TeamProgressChart.jsx';
+import { StageLegend, StageMarker } from './StageMarker.jsx';
+import { stageKind, teamColourMap } from '../../utils/teamProgress.js';
 
 /**
  * Event mode Trend Analysis: a summary of the nine standard sections.
@@ -82,7 +84,19 @@ function pctCell(value, withheld) {
 /** Sections 3, 4 and 7 as three small matrices with a one-line summary. */
 function ManagerSupport({ checkpoints }) {
   const latest = checkpoints[checkpoints.length - 1];
-  const first = checkpoints.find((c) => !c.managerCohortWithheld);
+  // Change is always measured against Pre: Post if it exists, otherwise the
+  // latest During. Hovering another During column compares that one instead.
+  const [hoverKey, setHoverKey] = useState(null);
+  const pre = checkpoints.find((c) => c.kind === 'pre') || null;
+  const laterStages = checkpoints.filter((c) => c !== pre);
+  const compare = laterStages.find((c) => c.key === hoverKey) || laterStages[laterStages.length - 1] || null;
+  const first = pre && !pre.managerCohortWithheld ? pre : null;
+  const target = compare && !compare.managerCohortWithheld ? compare : null;
+  const colProps = (c) => ({
+    onMouseEnter: () => setHoverKey(c.key),
+    onMouseLeave: () => setHoverKey(null),
+    className: compare && c.key === compare.key && laterStages.length > 1 ? 'ets-col--compare' : undefined,
+  });
   const summary = !latest || latest.managerCohortWithheld
     ? 'Manager results are withheld at the latest checkpoint: fewer than 5 managers have responded.'
     : `${latest.shortLabel}: ${Math.round(latest.loadBands?.Sustainable || 0)}% of managers have sustainable load and ${Math.round(
@@ -95,8 +109,10 @@ function ManagerSupport({ checkpoints }) {
   const head = (
     <tr>
       <th />
-      {checkpoints.map((c) => <th key={c.key}>{c.shortLabel}</th>)}
-      <th>Change</th>
+      {checkpoints.map((c) => <th key={c.key} {...colProps(c)}>{c.shortLabel}</th>)}
+      <th title="Compared with Pre. Hover a During column to compare that checkpoint.">
+        {compare && pre ? `${compare.shortLabel} vs Pre` : 'Change'}
+      </th>
     </tr>
   );
   return (
@@ -118,11 +134,11 @@ function ManagerSupport({ checkpoints }) {
                   {checkpoints.map((c) => {
                     const v = c[field];
                     if (c.managerCohortWithheld || !Number.isFinite(v)) {
-                      return <td key={c.key}><span className="muted">withheld</span></td>;
+                      return <td key={c.key} {...colProps(c)}><span className="muted">withheld</span></td>;
                     }
                     const above = v >= MANAGER_SUBSCORE_LINE;
                     return (
-                      <td key={c.key}>
+                      <td key={c.key} {...colProps(c)}>
                         <span
                           className={`evb evb--${above ? 'good' : 'bad'}`}
                           title={`${above ? 'At or above' : 'Below'} the ${MANAGER_SUBSCORE_LINE}-point line (out of 20)`}
@@ -132,7 +148,7 @@ function ManagerSupport({ checkpoints }) {
                       </td>
                     );
                   })}
-                  <td><Change from={first?.[field]} to={latest?.managerCohortWithheld ? null : latest?.[field]} /></td>
+                  <td><Change from={first?.[field]} to={target?.[field]} /></td>
                 </tr>
               ))}
             </tbody>
@@ -147,7 +163,13 @@ function ManagerSupport({ checkpoints }) {
                 <tr key={name}>
                   <td><i className="ets-dot" style={{ background: color }} />{name}</td>
                   {checkpoints.map((c) => (
-                    <td key={c.key} className={name === 'Overloaded' && (c.loadBands?.Overloaded || 0) > 10 ? 'ets-alert' : ''}>
+                    <td
+                      key={c.key}
+                      {...colProps(c)}
+                      className={[colProps(c).className, name === 'Overloaded' && (c.loadBands?.Overloaded || 0) > 10 ? 'ets-alert' : '']
+                        .filter(Boolean)
+                        .join(' ') || undefined}
+                    >
                       {pctCell(c.loadBands?.[name], c.managerCohortWithheld)}
                     </td>
                   ))}
@@ -156,7 +178,7 @@ function ManagerSupport({ checkpoints }) {
                       unit="%"
                       goodWhenUp={i === 0 ? true : i === 1 ? null : false}
                       from={first?.loadBands?.[name]}
-                      to={latest?.managerCohortWithheld ? null : latest?.loadBands?.[name]}
+                      to={target?.loadBands?.[name]}
                     />
                   </td>
                 </tr>
@@ -173,14 +195,14 @@ function ManagerSupport({ checkpoints }) {
                 <tr key={name}>
                   <td><i className="ets-dot" style={{ background: color }} />{short}</td>
                   {checkpoints.map((c) => (
-                    <td key={c.key}>{pctCell(c.chainStates?.[name], c.managerCohortWithheld)}</td>
+                    <td key={c.key} {...colProps(c)}>{pctCell(c.chainStates?.[name], c.managerCohortWithheld)}</td>
                   ))}
                   <td>
                     <Change
                       unit="%"
                       goodWhenUp={i === 0}
                       from={first?.chainStates?.[name]}
-                      to={latest?.managerCohortWithheld ? null : latest?.chainStates?.[name]}
+                      to={target?.chainStates?.[name]}
                     />
                   </td>
                 </tr>
@@ -193,7 +215,7 @@ function ManagerSupport({ checkpoints }) {
   );
 }
 
-function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold }) {
+function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold, colourFor }) {
   const W = 460;
   const H = 400;
   const M = { top: 14, right: 18, bottom: 40, left: 44 };
@@ -230,6 +252,7 @@ function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold }) {
         const labelled = active || (!focusKey && paths.length <= 6);
         const pts = path.points;
         const last = pts[pts.length - 1];
+        const colour = colourFor(path.key);
         return (
           <g
             key={path.key}
@@ -240,25 +263,28 @@ function QuadrantMap({ checkpoints, paths, focusKey, setFocusKey, threshold }) {
             {pts.length > 1 ? (
               <polyline
                 className="ets-quad__line"
+                style={{ stroke: colour }}
                 points={pts.map((p) => `${sx(p.adoption)},${sy(p.sponsorship)}`).join(' ')}
               />
             ) : null}
-            {pts.map((p, i) => (
-              <circle
+            {pts.map((p) => (
+              <StageMarker
                 key={p.stageKey}
-                className={`ets-quad__dot${i === pts.length - 1 ? ' is-latest' : ''}`}
+                kind={p.kind}
+                className="ets-quad__marker"
                 cx={sx(p.adoption)}
                 cy={sy(p.sponsorship)}
-                r={i === pts.length - 1 ? 6 : 4}
-                style={{ opacity: 0.45 + (0.55 * (p.order + 1)) / checkpoints.length }}
+                size={4}
+                colour={colour}
               >
                 <title>{`${path.label} · ${p.stageLabel}: adoption ${fmt(p.adoption)}, sponsorship ${fmt(p.sponsorship)}`}</title>
-              </circle>
+              </StageMarker>
             ))}
             {labelled && last ? (
               // Near the right edge the label sits to the left of the dot so it never runs off the chart.
               <text
                 className="ets-quad__label"
+                style={{ fill: colour }}
                 x={sx(last.adoption) > M.left + iw * 0.6 ? sx(last.adoption) - 10 : sx(last.adoption) + 10}
                 y={sy(last.sponsorship) - 12}
                 textAnchor={sx(last.adoption) > M.left + iw * 0.6 ? 'end' : 'start'}
@@ -281,7 +307,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
     () =>
       (stages || [])
         .filter((s) => s?.available)
-        .map((s, order) => ({ ...s, order, shortLabel: String(s.label || '').replace(/-Change/i, '') })),
+        .map((s, order) => ({ ...s, order, kind: stageKind(s), shortLabel: String(s.label || '').replace(/-Change/i, '') })),
     [stages]
   );
   const levels = useMemo(() => {
@@ -307,6 +333,18 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
   }, [checkpoints, level]);
 
+  // One colour per group, shared by the readiness map and the progress chart.
+  const colourMap = useMemo(() => {
+    const keys = [];
+    for (const c of checkpoints) {
+      for (const lvl of c.groupLevels || []) for (const g of lvl.groups || []) keys.push(g.key);
+      for (const t of c.teams || []) keys.push(t.key);
+    }
+    return teamColourMap(keys);
+  }, [checkpoints]);
+  const colourFor = (key) => (key === 'org' ? 'var(--accent, #3f3f46)' : colourMap.get(String(key)) || '#64748b');
+  const stageKinds = [...new Set(checkpoints.map((c) => c.kind))];
+
   const scopeLabel =
     level < 0
       ? 'Whole organisation'
@@ -318,7 +356,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
   const paths = useMemo(() => {
     const toPoints = (getter) =>
       checkpoints
-        .map((c) => ({ ...getter(c), stageKey: c.key, stageLabel: c.shortLabel, order: c.order }))
+        .map((c) => ({ ...getter(c), stageKey: c.key, stageLabel: c.shortLabel, order: c.order, kind: c.kind }))
         .filter((p) => Number.isFinite(p.adoption) && Number.isFinite(p.sponsorship));
     if (level < 0) {
       return [{ key: 'org', label: 'Organisation', points: toPoints((c) => ({ adoption: c.adoptionScore, sponsorship: c.sponsorshipScore })) }];
@@ -335,7 +373,11 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
   const activeFocus = focusKey || (level >= 0 && groupKey ? groupKey : null);
   const selectedGroup = level >= 0 && groupKey ? groupsAtLevel.find((g) => g.key === groupKey) : null;
   const latestStage = checkpoints[checkpoints.length - 1];
-  const matrixStageKey = matrixStage && checkpoints.some((c) => c.key === matrixStage) ? matrixStage : latestStage?.key;
+  // Staff themes start on Pre (the baseline); the tabs switch checkpoint.
+  const matrixStageKey =
+    matrixStage && checkpoints.some((c) => c.key === matrixStage)
+      ? matrixStage
+      : (checkpoints.find((c) => c.kind === 'pre') || checkpoints[0])?.key;
 
   // Team progress follows the chosen level (whole organisation: its lowest level, teams).
   const progressLevel = level >= 0 ? level : Math.max(levels.length - 1, -1);
@@ -408,7 +450,17 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
       <section className="card ets-card">
         <h3 className="ets-title">Readiness and leadership backing · {scopeLabel}</h3>
         <div className="ets-split">
-          <QuadrantMap checkpoints={checkpoints} paths={paths} focusKey={activeFocus} setFocusKey={setFocusKey} threshold={threshold} />
+          <div>
+            <QuadrantMap
+              checkpoints={checkpoints}
+              paths={paths}
+              focusKey={activeFocus}
+              setFocusKey={setFocusKey}
+              threshold={threshold}
+              colourFor={colourFor}
+            />
+            <StageLegend kinds={stageKinds} />
+          </div>
           <div className="table-wrap">
             {comparingGroups ? (
               <table className="ets-table">
@@ -432,7 +484,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
                         onMouseEnter={() => setFocusKey(g.key)}
                         onMouseLeave={() => setFocusKey(null)}
                       >
-                        <td>{g.label}</td>
+                        <td><i className="ets-dot" style={{ background: colourFor(g.key) }} />{g.label}</td>
                         <td>{fmt(latest?.adoption)}</td>
                         <td>{fmt(latest?.sponsorship)}</td>
                         <td>{latest?.quadrant || (latest ? 'withheld' : '--')}</td>
@@ -596,6 +648,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
         title={progressLevel >= 0 ? `${levels[progressLevel]} progress across checkpoints` : undefined}
         unit={progressLevel >= 0 ? String(levels[progressLevel]).toLowerCase() : 'team'}
         focusKey={level >= 0 && groupKey ? groupKey : null}
+        colourFor={colourFor}
       />
     </div>
   );

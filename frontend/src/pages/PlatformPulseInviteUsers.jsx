@@ -368,7 +368,7 @@ export default function PlatformPulseInviteUsers() {
       );
       const people = data?.people ?? inviteIds.length;
       showToast(
-        `${people} ${people === 1 ? 'respondent' : 'respondents'} ${excluded ? 'excluded' : 'included'}.`,
+        `${people} ${people === 1 ? 'respondent' : 'respondents'} ${excluded ? 'excluded from' : 'included in'} all stages.`,
         { variant: 'success' }
       );
       setSelectedIds(new Set());
@@ -1313,7 +1313,7 @@ export default function PlatformPulseInviteUsers() {
                 disabled={selectedIds.size === 0 || exclusionBusy}
                 onClick={() => applyExclusion(true)}
               >
-                Exclude selected
+                Exclude from all stages
               </button>
               <button
                 type="button"
@@ -1321,12 +1321,13 @@ export default function PlatformPulseInviteUsers() {
                 disabled={selectedIds.size === 0 || exclusionBusy}
                 onClick={() => applyExclusion(false)}
               >
-                Include selected
+                Include in all stages
               </button>
             </div>
             <p className="respondent-exclusion-bar__hint muted">
-              Excluded respondents drop out of every dashboard count, invited total and report, for Pre and
-              During. Their answers are kept, so you can include them again at any time.
+              One click applies to Pre, every During checkpoint and Post: the same person (matched by email) is
+              excluded or included in every stage. Excluded respondents drop out of every dashboard count, invited
+              total and report. Their answers are kept, so you can include them again at any time.
             </p>
           </div>
         ) : null}
