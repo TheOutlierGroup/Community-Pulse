@@ -145,3 +145,7 @@ export function stageKind(stage) {
   if (/post|completed/.test(text)) return 'post';
   return 'during';
 }
+
+/** Event mode notation for a result that cannot be shown yet. */
+export const NOT_YET = 'N/A';
+export const NOT_YET_TITLE = 'Not available yet: fewer than 5 responses so far';

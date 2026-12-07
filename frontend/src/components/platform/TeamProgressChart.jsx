@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { biggestMovers, buildTeamSeries, spreadLabels, stageKind } from '../../utils/teamProgress.js';
+import { NOT_YET, biggestMovers, buildTeamSeries, spreadLabels, stageKind } from '../../utils/teamProgress.js';
 import { StageLegend, StageMarker } from './StageMarker.jsx';
 
 const W = 520;
@@ -16,7 +16,7 @@ function formatChange(change) {
   return `${sign}${Math.abs(change).toFixed(1)} points per checkpoint`;
 }
 
-function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin, movers = false, colourFor = null }) {
+function Panel({ title, measure, stages, series, threshold, active, setHovered, onPin, movers = false, colourFor = null, missing = 'withheld' }) {
   const wrapRef = useRef(null);
   const [tip, setTip] = useState(null);
   const n = Math.max(stages.length, 1);
@@ -44,7 +44,10 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
   // "Biggest movers": with nothing highlighted, only the steepest risers and
   // fallers are drawn at full strength and labelled; the rest stay faint.
   const featured = movers && !active ? biggestMovers(series) : null;
-  const isLead = (key) => (featured ? featured.has(key) : active === key);
+  // Team colours: with nothing highlighted, every team is drawn at full
+  // strength; few enough teams are all labelled.
+  const labelAll = Boolean(colourFor) && !featured && !active && series.length <= 8;
+  const isLead = (key) => (featured ? featured.has(key) : labelAll || active === key);
   const ordered = [...series].sort((a, b) => (isLead(a.key) ? 1 : 0) - (isLead(b.key) ? 1 : 0));
   const endY = (team) => {
     const last = team.points[team.points.length - 1];
@@ -151,7 +154,7 @@ function Panel({ title, measure, stages, series, threshold, active, setHovered, 
               return (
                 <div key={stage.key}>
                   <dt>{stage.shortLabel}</dt>
-                  <dd>{point ? point.y.toFixed(1) : 'withheld'}</dd>
+                  <dd>{point ? point.y.toFixed(1) : missing}</dd>
                 </div>
               );
             })}
@@ -182,10 +185,12 @@ export default function TeamProgressChart({
   colourFor = null,
 }) {
   const [hovered, setHovered] = useState(null);
-  const [pinned, setPinned] = useState('');
-  // Compact (Event mode) starts on "Biggest movers"; ALL shows every team.
+  // Event mode (team colours) starts on every team; "Biggest movers" is an option.
   const ALL = '__all';
-  const movers = compact && pinned === '';
+  const MOVERS = '__movers';
+  const [pinned, setPinned] = useState('');
+  const movers = compact && (colourFor ? pinned === MOVERS : pinned === '');
+  const missing = colourFor ? NOT_YET : 'withheld';
   const [showTable, setShowTable] = useState(false);
 
   const checkpoints = useMemo(
@@ -207,7 +212,7 @@ export default function TeamProgressChart({
     for (const t of [...adoption, ...sponsorship]) map.set(t.key, t.label);
     return [...map.entries()].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [adoption, sponsorship]);
-  const active = hovered || (pinned && pinned !== ALL ? pinned : null) || focusKey || null;
+  const active = hovered || (pinned && pinned !== ALL && pinned !== MOVERS ? pinned : null) || focusKey || null;
   const onPin = (key) => setPinned((current) => (current === key ? '' : key));
 
   if (checkpoints.length < 2 || teams.length === 0) {
@@ -241,7 +246,12 @@ export default function TeamProgressChart({
           <label className="team-progress__select">
             <span>Highlight</span>
             <select value={pinned} onChange={(e) => setPinned(e.target.value)}>
-              {compact ? (
+              {compact && colourFor ? (
+                <>
+                  <option value="">All {unit}s</option>
+                  <option value={MOVERS}>Biggest movers</option>
+                </>
+              ) : compact ? (
                 <>
                   <option value="">Biggest movers</option>
                   <option value={ALL}>All {unit}s</option>
@@ -300,9 +310,9 @@ export default function TeamProgressChart({
                     <Fragment key={g}>
                       {checkpoints.map((c, x) => {
                         const p = s?.points.find((pt) => pt.x === x);
-                        return <td key={`${g}-${c.key}`}>{p ? p.y.toFixed(1) : '--'}</td>;
+                        return <td key={`${g}-${c.key}`}>{p ? p.y.toFixed(1) : colourFor ? NOT_YET : '--'}</td>;
                       })}
-                      <td>{s?.change != null ? `${DIRECTION_LABEL[s.direction]} (${s.change > 0 ? '+' : ''}${s.change.toFixed(1)})` : '--'}</td>
+                      <td>{s?.change != null ? `${DIRECTION_LABEL[s.direction]} (${s.change > 0 ? '+' : ''}${s.change.toFixed(1)})` : colourFor ? NOT_YET : '--'}</td>
                     </Fragment>
                   ))}
                 </tr>
@@ -323,6 +333,7 @@ export default function TeamProgressChart({
             onPin={onPin}
             movers={movers}
             colourFor={colourFor}
+            missing={missing}
           />
           <Panel
             title="Sponsorship credibility"
@@ -335,6 +346,7 @@ export default function TeamProgressChart({
             onPin={onPin}
             movers={movers}
             colourFor={colourFor}
+            missing={missing}
           />
         </div>
       )}

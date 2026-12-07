@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import TeamProgressChart from './TeamProgressChart.jsx';
 import { StageLegend, StageMarker } from './StageMarker.jsx';
-import { stageKind, teamColourMap } from '../../utils/teamProgress.js';
+import { NOT_YET, NOT_YET_TITLE, stageKind, teamColourMap } from '../../utils/teamProgress.js';
 
 /**
  * Event mode Trend Analysis: a summary of the nine standard sections.
@@ -47,7 +47,7 @@ const Q_MIN = 8;
 const Q_MAX = 40;
 
 function fmt(value) {
-  return Number.isFinite(value) ? value.toFixed(1) : '--';
+  return Number.isFinite(value) ? value.toFixed(1) : NOT_YET;
 }
 
 function heatTone(value) {
@@ -60,7 +60,7 @@ function heatTone(value) {
 }
 
 function Change({ from, to, goodWhenUp = true, unit = '' }) {
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return <span className="ets-change">--</span>;
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return <span className="ets-change ets-na">{NOT_YET}</span>;
   const d = Math.round((to - from) * 10) / 10;
   const dir = d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'flat';
   // goodWhenUp null: the move is neither good nor bad (for example Stretched).
@@ -77,28 +77,30 @@ function Change({ from, to, goodWhenUp = true, unit = '' }) {
 const MANAGER_SUBSCORE_LINE = 14;
 
 function pctCell(value, withheld) {
-  if (withheld) return <span className="muted">withheld</span>;
+  if (withheld) return <span className="ets-na" title={NOT_YET_TITLE}>{NOT_YET}</span>;
   return `${Math.round(value || 0)}%`;
 }
 
 /** Sections 3, 4 and 7 as three small matrices with a one-line summary. */
 function ManagerSupport({ checkpoints }) {
-  const latest = checkpoints[checkpoints.length - 1];
+  // Latest checkpoint with manager results (a later one may still be withheld).
+  const latest = [...checkpoints].reverse().find((c) => !c.managerCohortWithheld) || checkpoints[checkpoints.length - 1];
   // Change is always measured against Pre: Post if it exists, otherwise the
   // latest During. Hovering another During column compares that one instead.
   const [hoverKey, setHoverKey] = useState(null);
   const pre = checkpoints.find((c) => c.kind === 'pre') || null;
   const laterStages = checkpoints.filter((c) => c !== pre);
-  const compare = laterStages.find((c) => c.key === hoverKey) || laterStages[laterStages.length - 1] || null;
+  const reported = laterStages.filter((c) => !c.managerCohortWithheld);
+  const compare = reported.find((c) => c.key === hoverKey) || reported[reported.length - 1] || null;
   const first = pre && !pre.managerCohortWithheld ? pre : null;
   const target = compare && !compare.managerCohortWithheld ? compare : null;
   const colProps = (c) => ({
     onMouseEnter: () => setHoverKey(c.key),
     onMouseLeave: () => setHoverKey(null),
-    className: compare && c.key === compare.key && laterStages.length > 1 ? 'ets-col--compare' : undefined,
+    className: compare && c.key === compare.key && reported.length > 1 ? 'ets-col--compare' : undefined,
   });
   const summary = !latest || latest.managerCohortWithheld
-    ? 'Manager results are withheld at the latest checkpoint: fewer than 5 managers have responded.'
+    ? 'Manager results are not available yet: fewer than 5 managers have responded.'
     : `${latest.shortLabel}: ${Math.round(latest.loadBands?.Sustainable || 0)}% of managers have sustainable load and ${Math.round(
         latest.loadBands?.Overloaded || 0
       )}% are overloaded. The support chain is working for ${Math.round(
@@ -134,7 +136,7 @@ function ManagerSupport({ checkpoints }) {
                   {checkpoints.map((c) => {
                     const v = c[field];
                     if (c.managerCohortWithheld || !Number.isFinite(v)) {
-                      return <td key={c.key} {...colProps(c)}><span className="muted">withheld</span></td>;
+                      return <td key={c.key} {...colProps(c)}><span className="ets-na" title={NOT_YET_TITLE}>{NOT_YET}</span></td>;
                     }
                     const above = v >= MANAGER_SUBSCORE_LINE;
                     return (
@@ -306,7 +308,8 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
   const checkpoints = useMemo(
     () =>
       (stages || [])
-        .filter((s) => s?.available)
+        // A checkpoint with no responses yet is left out entirely.
+        .filter((s) => s?.available && (s.responseCount == null || s.responseCount > 0))
         .map((s, order) => ({ ...s, order, kind: stageKind(s), shortLabel: String(s.label || '').replace(/-Change/i, '') })),
     [stages]
   );
@@ -372,7 +375,10 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
 
   const activeFocus = focusKey || (level >= 0 && groupKey ? groupKey : null);
   const selectedGroup = level >= 0 && groupKey ? groupsAtLevel.find((g) => g.key === groupKey) : null;
-  const latestStage = checkpoints[checkpoints.length - 1];
+  // Latest checkpoint that has reportable scores (organisation or any group).
+  const hasScores = (c) =>
+    Number.isFinite(c.adoptionScore) || (c.groupLevels || []).some((l) => (l.groups || []).some((g) => Number.isFinite(g.adoption)));
+  const latestStage = [...checkpoints].reverse().find(hasScores) || checkpoints[checkpoints.length - 1];
   // Staff themes start on Pre (the baseline); the tabs switch checkpoint.
   const matrixStageKey =
     matrixStage && checkpoints.some((c) => c.key === matrixStage)
@@ -403,6 +409,9 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
       ? { a: selectedGroup.byStage[c.key]?.adoption, s: selectedGroup.byStage[c.key]?.sponsorship, q: selectedGroup.byStage[c.key]?.quadrant }
       : { a: c.adoptionScore, s: c.sponsorshipScore, q: c.quadrant };
   const comparingGroups = level >= 0 && !groupKey;
+  // For the group table: the latest checkpoint where any group at this level is reported.
+  const latestGroupStage =
+    [...checkpoints].reverse().find((c) => groupsAtLevel.some((g) => Number.isFinite(g.byStage[c.key]?.adoption))) || latestStage;
 
   return (
     <div className="ets">
@@ -441,6 +450,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
             </label>
           ) : null}
         </div>
+        <p className="ets-note">{NOT_YET} = not available yet (fewer than 5 responses so far).</p>
         {!levels.length ? (
           <p className="ets-note">No business levels are set up for this client, so results are for the whole organisation.</p>
         ) : null}
@@ -475,7 +485,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
                 </thead>
                 <tbody>
                   {groupsAtLevel.map((g) => {
-                    const latest = g.byStage[latestStage.key];
+                    const latest = g.byStage[latestGroupStage.key];
                     const first = checkpoints.map((c) => g.byStage[c.key]).find((x) => x?.adoption != null);
                     return (
                       <tr
@@ -487,7 +497,7 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
                         <td><i className="ets-dot" style={{ background: colourFor(g.key) }} />{g.label}</td>
                         <td>{fmt(latest?.adoption)}</td>
                         <td>{fmt(latest?.sponsorship)}</td>
-                        <td>{latest?.quadrant || (latest ? 'withheld' : '--')}</td>
+                        <td>{latest?.quadrant && latest.quadrant !== '--' ? latest.quadrant : NOT_YET}</td>
                         <td><Change from={first?.adoption} to={latest?.adoption} /></td>
                       </tr>
                     );
@@ -512,14 +522,14 @@ export default function EventTrendSummary({ stages, levelLabels = [], threshold 
                         <td>{c.shortLabel}</td>
                         <td>{fmt(sc.a)}</td>
                         <td>{fmt(sc.s)}</td>
-                        <td>{sc.q && sc.q !== '--' ? sc.q : 'withheld'}</td>
+                        <td>{sc.q && sc.q !== '--' ? sc.q : NOT_YET}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             )}
-            {comparingGroups ? <p className="ets-note">Latest checkpoint ({latestStage.shortLabel}); change is adoption since the first reported checkpoint.</p> : null}
+            {comparingGroups ? <p className="ets-note">Latest checkpoint ({latestGroupStage.shortLabel}); change is adoption since the first reported checkpoint.</p> : null}
           </div>
         </div>
       </section>
