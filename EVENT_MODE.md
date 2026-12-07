@@ -24,6 +24,7 @@ There is no automatic end date. Turning the toggle off restores the standard exp
 | Dashboards: Organisation view scenarios | The one wording change outside Trend Analysis: the three scenarios shown as colour-coded paths with a "Chance the change sticks" meter; Scenario A states the scores against the acceptable threshold instead of out of 40 |
 | Trend Analysis | Replaced by the Event summary: readiness map, staff and manager theme matrices, manager support, team progress chart with lines of best fit, and a compare filter by business level; the sidebar Point in time picker is hidden on this page |
 | Respondents and Configurations | Client colours |
+| Respondents: include or exclude | Platform staff can tick respondents and choose **Exclude selected** or **Include selected**. An excluded person drops out of every dashboard count, invited total, response rate, team breakdown, Trend Analysis stage and report, for Pre and During (matched by email across timepoints). Their answers are kept and they can be included again at any time. Results recalculate on the next dashboard load. |
 
 Brand colours never replace the red, amber and green status colours. Text colour on buttons is chosen automatically, and light brand colours are darkened automatically when used as text.
 
@@ -31,10 +32,13 @@ Brand colours never replace the red, amber and green status colours. Text colour
 
 Each completed link response stores `wording_version` (`current` or `event-v1`), so results gathered under the reworded statements can be told apart from the original wording when comparing stages. Migration: `087_pulse_link_response_wording_version.sql`.
 
+Excluding a respondent sets `pulse_link_invites.excluded_at` on every invite row with that email in the organisation; including them clears it. Each change is written to the audit log (`org.event_mode.respondent_exclusion`). The exclusion stays in force if Event mode is later switched off; include everyone again before switching it off if the full list should count. Migration: `096_pulse_link_invite_excluded.sql`.
+
 ## Not covered
 
 - The signed-in employee survey (`/rhythm-engine` for users with an app account) keeps the standard wording; Event mode applies to the personal-link survey.
-- Downloaded Word and PDF reports, AI-generated signal text and invite emails are unchanged.
+- Downloaded Word and PDF reports, AI-generated signal text and invite emails are unchanged (reports do leave excluded respondents out).
+- The raw data export and licence usage counts still include excluded respondents.
 
 ## Removing it
 
@@ -45,7 +49,7 @@ The feature is isolated in:
 - `frontend/src/components/platform/EventScenarios.jsx`, `EventTrendSummary.jsx`, `TeamProgressChart.jsx`
 - `frontend/src/utils/eventModeTheme.js`, `eventSurvey.js`, `teamProgress.js`
 
-plus `eventActive` / `isEvent` branches in `PublicPulse.jsx`, `PlatformClientPulse.jsx`, `pulseLink.js` and the two Event mode routes in `orgRoutes.js`. Settings live under `organizations.settings.eventMode`.
+plus `eventActive` / `isEvent` branches in `PublicPulse.jsx`, `PlatformClientPulse.jsx`, `PlatformPulseInviteUsers.jsx`, `pulseLink.js`, the three Event mode routes in `orgRoutes.js` (including `pulse-link-invites/exclusion`), and the exclusion filter in `PulseLinkInvite.js` and `PulseLinkResponse.js`. Settings live under `organizations.settings.eventMode`.
 
 ## Fixes shipped for everyone (not behind Event mode)
 

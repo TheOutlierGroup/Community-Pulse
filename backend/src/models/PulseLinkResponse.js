@@ -122,7 +122,9 @@ export async function deleteIncompleteForInvite(inviteId) {
   ]);
 }
 
-export async function listResponsesForSession(sessionId) {
+// Excluded people (Event mode) are left out unless includeExcluded is set,
+// so every dashboard, report and minimum-group check ignores them.
+export async function listResponsesForSession(sessionId, { includeExcluded = false } = {}) {
   const { rows } = await query(
     `SELECT plr.*,
             pli.email,
@@ -136,7 +138,13 @@ export async function listResponsesForSession(sessionId) {
      LEFT JOIN pulse_link_invites mgr
        ON mgr.id = pli.manager_invite_id
       AND mgr.organization_id = pli.organization_id
-     WHERE plr.session_id = $1`,
+     WHERE plr.session_id = $1
+       ${includeExcluded ? '' : `AND NOT EXISTS (
+         SELECT 1 FROM pulse_link_invites xi
+          WHERE xi.organization_id = pli.organization_id
+            AND lower(xi.email) = lower(pli.email)
+            AND xi.excluded_at IS NOT NULL
+       )`}`,
     [sessionId]
   );
   return rows;

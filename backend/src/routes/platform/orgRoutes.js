@@ -3776,9 +3776,11 @@ export function registerPlatformOrgRoutes(router) {
     const [sessions, activeUsersByRole, inviteRows] = await Promise.all([
       PulseSession.listSessionsForOrg(req.params.id),
       User.countActiveUsersByRoleForOrg(req.params.id),
+      // Excluded people (Event mode) leave every invited and response total.
       PulseLinkInvite.listInviteRowsForOrg(req.params.id, {
         timepointPhase: requestedTimepoint,
         duringSessionId: requestedDuringSessionId || null,
+        includedOnly: true,
       }),
     ]);
     const pulseLinkByRole = inviteRows.reduce(
@@ -5034,6 +5036,35 @@ export function registerPlatformOrgRoutes(router) {
     const rows = await PulseLinkInvite.listInvitesForOrg(req.params.id, { timepointPhase, duringSessionId });
     const dueDate = pulseInviteDueDateForScope(org.settings, timepointPhase, duringSessionId);
     res.json({ invites: rows.map(PulseLinkInvite.publicInviteRow), dueDate });
+  });
+
+  // Event mode: include or exclude respondents in bulk (soft, reversible).
+  // Platform staff only, and only while Event mode is on for the client.
+  router.post('/organizations/:id/pulse-link-invites/exclusion', async (req, res) => {
+    if (req.user?.organizationKind !== 'platform') {
+      return res.status(403).json({ error: 'Only platform staff can include or exclude respondents.' });
+    }
+    const org = await assertClientOrganizationPlatformForUser(req.params.id, req.user);
+    if (!org) return res.status(404).json({ error: 'Organization not found' });
+    if (!isEventModeActive(org)) {
+      return res.status(409).json({ error: 'Turn on Event mode for this client to include or exclude respondents.' });
+    }
+    const inviteIds = Array.isArray(req.body?.inviteIds) ? req.body.inviteIds : [];
+    if (inviteIds.length === 0 || inviteIds.length > 1000) {
+      return res.status(400).json({ error: 'Choose between 1 and 1000 respondents.' });
+    }
+    if (typeof req.body?.excluded !== 'boolean') {
+      return res.status(400).json({ error: 'excluded must be true or false.' });
+    }
+    const result = await PulseLinkInvite.setExcludedForInvitesInOrg(org.id, inviteIds, req.body.excluded);
+    auditFromRequest(req)({
+      action: AUDIT_ACTIONS.ORG_EVENT_MODE_RESPONDENT_EXCLUSION,
+      targetType: 'organization',
+      targetId: org.id,
+      targetOrganizationId: org.id,
+      metadata: { excluded: req.body.excluded, people: result.people },
+    });
+    res.json({ ok: true, excluded: req.body.excluded, people: result.people });
   });
 
   router.get('/organizations/:id/pulse-link-invites/templates', async (req, res) => {

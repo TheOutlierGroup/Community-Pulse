@@ -178,6 +178,10 @@ export default function PlatformPulseInviteUsers() {
   const fileInputRef = useRef(null);
   const [invites, setInvites] = useState([]);
   const [loading, setLoading] = useState(true);
+  // Event mode: platform staff can include or exclude respondents in bulk.
+  const [eventModeActive, setEventModeActive] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [exclusionBusy, setExclusionBusy] = useState(false);
   const [error, setError] = useState('');
   const [busyImport, setBusyImport] = useState(false);
   const [templateDownloadBusy, setTemplateDownloadBusy] = useState(false);
@@ -268,7 +272,8 @@ export default function PlatformPulseInviteUsers() {
     () => copySourcesForTimepoint(inviteTimepoint, Boolean(copySourceDuringSessionId)),
     [inviteTimepoint, copySourceDuringSessionId]
   );
-  const recipientsTableColumnCount = 7 + configuredGroupLabels.length;
+  const canExclude = eventModeActive && user?.organizationKind === 'platform';
+  const recipientsTableColumnCount = 7 + configuredGroupLabels.length + (canExclude ? 1 : 0);
   // Respondents are placed in teams by business level, so none can be added
   // (one at a time, by CSV, or copied from another stage) until the levels
   // exist. The import route enforces the same rule server-side.
@@ -310,6 +315,70 @@ export default function PlatformPulseInviteUsers() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (user?.organizationKind !== 'platform' || !orgId) {
+      setEventModeActive(false);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .get(`/api/platform/organizations/${orgId}/event-mode`)
+      .then(({ data }) => {
+        if (!cancelled) setEventModeActive(Boolean(data?.eventMode?.active));
+      })
+      .catch(() => {
+        if (!cancelled) setEventModeActive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId, user?.organizationKind]);
+
+  // Selection is per list; clear it when the list changes timepoint.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [inviteRequestParams]);
+
+  const excludedCount = invites.filter((row) => row.excluded).length;
+  const includedCount = invites.length - excludedCount;
+  const allSelected = invites.length > 0 && invites.every((row) => selectedIds.has(row.id));
+
+  function toggleSelected(id) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(invites.map((row) => row.id)));
+  }
+
+  async function applyExclusion(excluded) {
+    const inviteIds = Array.from(selectedIds);
+    if (inviteIds.length === 0) return;
+    setExclusionBusy(true);
+    try {
+      const { data } = await api.post(
+        `/api/platform/organizations/${orgId}/rhythm-engine-link-invites/exclusion`,
+        { inviteIds, excluded }
+      );
+      const people = data?.people ?? inviteIds.length;
+      showToast(
+        `${people} ${people === 1 ? 'respondent' : 'respondents'} ${excluded ? 'excluded' : 'included'}.`,
+        { variant: 'success' }
+      );
+      setSelectedIds(new Set());
+      await load({ silent: true });
+    } catch (e) {
+      showToast(e.response?.data?.error || 'Could not update respondents.', { variant: 'error' });
+    } finally {
+      setExclusionBusy(false);
+    }
+  }
 
   async function onFile(e) {
     const file = e.target.files?.[0];
@@ -1231,6 +1300,36 @@ export default function PlatformPulseInviteUsers() {
             </p>
           ) : null}
         </div>
+        {canExclude && !loading && invites.length > 0 ? (
+          <div className="respondent-exclusion-bar" role="region" aria-label="Include or exclude respondents">
+            <span className="respondent-exclusion-bar__counts">
+              <strong>{includedCount}</strong> included · <strong>{excludedCount}</strong> excluded
+              {selectedIds.size > 0 ? <> · {selectedIds.size} selected</> : null}
+            </span>
+            <div className="respondent-exclusion-bar__actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={selectedIds.size === 0 || exclusionBusy}
+                onClick={() => applyExclusion(true)}
+              >
+                Exclude selected
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={selectedIds.size === 0 || exclusionBusy}
+                onClick={() => applyExclusion(false)}
+              >
+                Include selected
+              </button>
+            </div>
+            <p className="respondent-exclusion-bar__hint muted">
+              Excluded respondents drop out of every dashboard count, invited total and report, for Pre and
+              During. Their answers are kept, so you can include them again at any time.
+            </p>
+          </div>
+        ) : null}
         {loading ? (
           <p className="muted">Loading…</p>
         ) : (
@@ -1238,6 +1337,17 @@ export default function PlatformPulseInviteUsers() {
             <table className="admin-table pulse-recipients-table">
               <thead>
                 <tr>
+                  {canExclude ? (
+                    <th scope="col" className="respondent-select-cell">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all respondents"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        disabled={invites.length === 0 || exclusionBusy}
+                      />
+                    </th>
+                  ) : null}
                   <th scope="col">Email</th>
                   <th scope="col">Name</th>
                   <th scope="col">Role</th>
@@ -1299,8 +1409,22 @@ export default function PlatformPulseInviteUsers() {
                 {invites.map((row) => {
                   const surveyComplete = row.surveyStatus === 'completed';
                   return (
-                    <tr key={row.id}>
-                      <td className="pulse-prototype-mono">{row.email}</td>
+                    <tr key={row.id} className={row.excluded ? 'respondent-row--excluded' : undefined}>
+                      {canExclude ? (
+                        <td className="respondent-select-cell">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${row.email}`}
+                            checked={selectedIds.has(row.id)}
+                            onChange={() => toggleSelected(row.id)}
+                            disabled={exclusionBusy}
+                          />
+                        </td>
+                      ) : null}
+                      <td className="pulse-prototype-mono">
+                        {row.email}
+                        {row.excluded ? <span className="respondent-excluded-tag">Excluded</span> : null}
+                      </td>
                       <td>{row.displayName || '—'}</td>
                       <td>{row.surveyRole === 'manager' ? 'Manager' : 'Staff'}</td>
                       <td>{row.surveyRole === 'manager' ? 'Yes' : 'No'}</td>
