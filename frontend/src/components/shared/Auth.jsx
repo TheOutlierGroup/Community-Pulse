@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import api, { loadStoredToken, setAuthToken } from '../../services/api.js';
+import api, {
+  answerTokenRequestsFromOtherTabs,
+  loadStoredToken,
+  requestTokenFromOtherTabs,
+  setAuthToken,
+} from '../../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -18,24 +23,42 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // Lets a link opened in a new tab reuse this tab's sign-in (see api.js).
+  useEffect(() => answerTokenRequestsFromOtherTabs(), []);
+
   useEffect(() => {
-    const token = loadStoredToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    api
-      .get('/api/auth/me')
-      .then((res) => {
+    let cancelled = false;
+    (async () => {
+      let token = loadStoredToken();
+      if (!token) {
+        const shared = await requestTokenFromOtherTabs();
+        if (shared && !cancelled) {
+          setAuthToken(shared);
+          token = shared;
+        }
+      }
+      if (cancelled) return;
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const res = await api.get('/api/auth/me');
+        if (cancelled) return;
         setUser(res.data);
-        return fetchBrandSafely();
-      })
-      .catch(() => {
+        await fetchBrandSafely();
+      } catch {
+        if (cancelled) return;
         setAuthToken(null);
         setUser(null);
         setBrand(null);
-      })
-      .finally(() => setLoading(false));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const value = useMemo(
