@@ -35,7 +35,7 @@ export function usePlatformAccess(user, loading, navigate) {
   const location = useLocation();
   useEffect(() => {
     if (!loading && !user) {
-      const intended = location.pathname + location.search;
+      const intended = location.pathname + location.search + location.hash;
       const dest = intended && intended !== '/' ? `/?returnTo=${encodeURIComponent(intended)}` : '/';
       navigate(dest);
     } else if (user && !isWorkspaceUser(user)) {
@@ -55,7 +55,7 @@ export function usePlatformClientAccess(user, loading, navigate, orgId) {
     isWorkspaceUser(user) || (isEnterpriseClientSelfUser(user) && String(user?.organizationId) === String(orgId));
   useEffect(() => {
     if (!loading && !user) {
-      const intended = location.pathname + location.search;
+      const intended = location.pathname + location.search + location.hash;
       const dest = intended && intended !== '/' ? `/?returnTo=${encodeURIComponent(intended)}` : '/';
       navigate(dest);
     } else if (user && !allowed) {
@@ -71,7 +71,7 @@ export function usePlatformOnlyAccess(user, loading, navigate) {
   const location = useLocation();
   useEffect(() => {
     if (!loading && !user) {
-      const intended = location.pathname + location.search;
+      const intended = location.pathname + location.search + location.hash;
       const dest = intended && intended !== '/' ? `/?returnTo=${encodeURIComponent(intended)}` : '/';
       navigate(dest);
     } else if (user && user.organizationKind !== 'platform') {
