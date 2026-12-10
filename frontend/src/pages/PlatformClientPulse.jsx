@@ -802,6 +802,9 @@ export default function PlatformClientPulse() {
   );
   const normalizedPulseHash = useMemo(() => normalizePulseHash(location.hash), [location.hash]);
   const pageTitle = sectionLabel(pulseFocusedSection);
+  // Event mode: average scores in the top row are coloured against the 28-point threshold.
+  const eventScoreStyle = (value) =>
+    eventActive && Number.isFinite(value) ? { color: value >= 28 ? 'var(--pulse-green)' : 'var(--pulse-red)' } : undefined;
   // Event mode: Organisation and Manager views lead with the project (change) name.
   const headerTitle = eventActive
     && (pageTitle === 'Organisation Dashboard' || pulseFocusedSection === 'sponsorship-analysis')
@@ -1769,7 +1772,9 @@ export default function PlatformClientPulse() {
             <>
               <div className="pulse-clean-header__kpi">
                 <p className="pulse-clean-header__kpi-label">Avg Adoption Score</p>
-                <p className="pulse-clean-header__kpi-value">{formatScore(topCardAdoptionScore)}</p>
+                <p className="pulse-clean-header__kpi-value" style={eventScoreStyle(topCardAdoptionScore)}>
+                  {formatScore(topCardAdoptionScore)}
+                </p>
                 <p className="pulse-clean-header__kpi-meta">/40 this timepoint</p>
                 <p className={`pulse-clean-header__kpi-delta pulse-clean-header__kpi-delta--${deltaTone(topCardAdoptionDelta)}`}>
                   {formatDelta(topCardAdoptionDelta)}
@@ -1777,7 +1782,9 @@ export default function PlatformClientPulse() {
               </div>
               <div className="pulse-clean-header__kpi">
                 <p className="pulse-clean-header__kpi-label">Avg Sponsorship Score</p>
-                <p className="pulse-clean-header__kpi-value">{formatScore(topCardSponsorshipScore)}</p>
+                <p className="pulse-clean-header__kpi-value" style={eventScoreStyle(topCardSponsorshipScore)}>
+                  {formatScore(topCardSponsorshipScore)}
+                </p>
                 <p className="pulse-clean-header__kpi-meta">/40 this timepoint</p>
                 <p className={`pulse-clean-header__kpi-delta pulse-clean-header__kpi-delta--${deltaTone(topCardSponsorshipDelta)}`}>
                   {formatDelta(topCardSponsorshipDelta)}
@@ -2124,8 +2131,16 @@ export default function PlatformClientPulse() {
                 || "The two average scores shown here reflect the manager cohort only and will differ from organisation-wide figures. Together, they show whether sponsorship is flowing properly through your management layer: not just whether managers are supported from above, but whether they're equipped to pass that support down to their own teams. Both must be HIGH for the sponsorship chain to be considered functioning."}
             </p>
             <div className="pulse-sa-subscores">
-              <article className="pulse-sa-subscore">
-                <p className="pulse-sa-subscore__eyebrow">Sponsorship Received</p>
+              <article
+                className="pulse-sa-subscore"
+                style={eventActive ? { borderTopColor: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.received?.status) } : undefined}
+              >
+                <p
+                  className="pulse-sa-subscore__eyebrow"
+                  style={eventActive ? { color: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.received?.status) } : undefined}
+                >
+                  Sponsorship Received
+                </p>
                 <p
                   className="pulse-sa-subscore__score"
                   style={{ color: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.received?.status) }}
@@ -2159,8 +2174,16 @@ export default function PlatformClientPulse() {
                     || 'Whether senior leaders are visibly modelling the change, staying present under pressure, communicating the rationale clearly, and speaking with one voice.'}</p>
                 </div>
               </article>
-              <article className="pulse-sa-subscore">
-                <p className="pulse-sa-subscore__eyebrow">Sponsorship Capacity</p>
+              <article
+                className="pulse-sa-subscore"
+                style={eventActive ? { borderTopColor: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.capacity?.status) } : undefined}
+              >
+                <p
+                  className="pulse-sa-subscore__eyebrow"
+                  style={eventActive ? { color: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.capacity?.status) } : undefined}
+                >
+                  Sponsorship Capacity
+                </p>
                 <p
                   className="pulse-sa-subscore__score"
                   style={{ color: thresholdSignalColor(dashboard?.sponsorshipAnalysis?.section1?.capacity?.status) }}

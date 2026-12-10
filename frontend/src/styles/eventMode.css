@@ -2021,7 +2021,7 @@ body.event-themed .app-main .btn-secondary {
   border-color: currentColor;
 }
 
-/* ── Event mode, dashboards: tinted pills on the standard tables ──────── */
+/* ── Event mode, dashboards: solid status pills on the standard tables (same colours as the original heatmap) ──────── */
 
 .event-mode-dash .pulse-clean-groups__chip,
 .event-mode-dash .pulse-clean-groups__band,
@@ -2054,7 +2054,7 @@ body.event-themed .app-main .btn-secondary {
 .event-mode-dash .pulse-sa-chain-pill.cp-fn,
 .event-mode-dash .pulse-clean-dimensions__heat--h5,
 .event-mode-dash .pulse-clean-dimensions__heat--h4 {
-  background: #e3f3e8; color: #17663f; border-color: #b9e0c6;
+  background: var(--pulse-green); color: var(--pulse-on-green); border-color: var(--pulse-green);
 }
 
 .event-mode-dash .pulse-clean-groups__chip--caution,
@@ -2062,14 +2062,14 @@ body.event-themed .app-main .btn-secondary {
 .event-mode-dash .pulse-clean-groups__quadrant--wary,
 .event-mode-dash .pulse-sa-chain-pill.cp-bm,
 .event-mode-dash .pulse-clean-dimensions__heat--h3 {
-  background: #fdf3dc; color: #8a5a00; border-color: #f2d58f;
+  background: var(--pulse-amber); color: var(--pulse-on-amber); border-color: var(--pulse-amber);
 }
 
 .event-mode-dash .pulse-clean-groups__band--at-capacity,
 .event-mode-dash .pulse-clean-groups__quadrant--motivated,
 .event-mode-dash .pulse-sa-chain-pill.cp-ru,
 .event-mode-dash .pulse-clean-dimensions__heat--h2 {
-  background: #fde9dd; color: #a4400f; border-color: #f5c3a5;
+  background: var(--pulse-orange); color: var(--pulse-on-orange); border-color: var(--pulse-orange);
 }
 
 .event-mode-dash .pulse-clean-groups__chip--risk,
@@ -2077,7 +2077,7 @@ body.event-themed .app-main .btn-secondary {
 .event-mode-dash .pulse-clean-groups__quadrant--risk,
 .event-mode-dash .pulse-sa-chain-pill.cp-fb,
 .event-mode-dash .pulse-clean-dimensions__heat--h1 {
-  background: #fde7e7; color: #b42318; border-color: #f5b8b5;
+  background: var(--pulse-red); color: var(--pulse-on-red); border-color: var(--pulse-red);
 }
 
 .event-mode-dash .pulse-clean-groups__chip--neutral,
@@ -2108,10 +2108,10 @@ body.event-themed .app-main .btn-secondary {
   background: currentColor;
 }
 
-.event-mode-dash .pulse-sa-load-text--sustainable { background: #e3f3e8; color: #17663f; border-color: #b9e0c6; }
-.event-mode-dash .pulse-sa-load-text--stretched { background: #fdf3dc; color: #8a5a00; border-color: #f2d58f; }
-.event-mode-dash .pulse-sa-load-text--at-capacity { background: #fde9dd; color: #a4400f; border-color: #f5c3a5; }
-.event-mode-dash .pulse-sa-load-text--overloaded { background: #fde7e7; color: #b42318; border-color: #f5b8b5; }
+.event-mode-dash .pulse-sa-load-text--sustainable { background: var(--pulse-green); color: var(--pulse-on-green); border-color: var(--pulse-green); }
+.event-mode-dash .pulse-sa-load-text--stretched { background: var(--pulse-amber); color: var(--pulse-on-amber); border-color: var(--pulse-amber); }
+.event-mode-dash .pulse-sa-load-text--at-capacity { background: var(--pulse-orange); color: var(--pulse-on-orange); border-color: var(--pulse-orange); }
+.event-mode-dash .pulse-sa-load-text--overloaded { background: var(--pulse-red); color: var(--pulse-on-red); border-color: var(--pulse-red); }
 
 /* ── Event mode, Organisation view: smaller card headings ─────────────── */
 
@@ -2220,4 +2220,55 @@ body.event-themed .app-main .btn-secondary {
 
 .ets-mtable .ets-col--compare {
   background: var(--brand-primary-wash, rgba(15, 23, 42, 0.04));
+}
+
+/* ── Event mode: key figures pop on a small screen ─────────────────────── */
+
+/* Top score row under the header band: bigger figures, clearer labels. */
+.event-mode-dash .pulse-clean-header__kpi-label {
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.event-mode-dash .pulse-clean-header__kpi-value {
+  margin-top: 0.35rem;
+  font-size: 2.4rem;
+  font-weight: 800;
+}
+
+.event-mode-dash .pulse-clean-header__kpi-meta {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.event-mode-dash .pulse-clean-header__kpi-delta {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* Manager view average scores: headed like the Manager Load cells. */
+.event-mode-dash .pulse-sa-subscore {
+  text-align: center;
+  border-top-width: 3px;
+}
+
+.event-mode-dash .pulse-sa-subscore__eyebrow {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.event-mode-dash .pulse-sa-subscore__score {
+  margin: 0.35rem 0 0;
+}
+
+.event-mode-dash .pulse-sa-subscore__denom {
+  margin: 0.2rem 0 0.5rem;
+  font-size: 0.8rem;
+}
+
+.event-mode-dash .pulse-sa-subscore .pulse-sa-subscore__what {
+  text-align: left;
 }
